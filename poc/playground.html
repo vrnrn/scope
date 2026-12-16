@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scope playground</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0e1013; color: #e8e9ec; font: 13px/1.4 Inter, system-ui, sans-serif; }
+  .app { display: grid; grid-template-columns: minmax(320px, 38%) 1fr; height: 100%; }
+  .left { display: flex; flex-direction: column; border-right: 1px solid rgba(255,255,255,.08); min-width: 0; }
+  .bar { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid rgba(255,255,255,.08); }
+  .bar b { font-weight: 650; letter-spacing: -.01em; }
+  .bar select, .bar span { margin-left: auto; background: #1a1d22; color: inherit; border: 1px solid rgba(255,255,255,.1); border-radius: 6px; padding: 3px 6px; }
+  .bar span { margin-left: 0; border: 0; background: none; color: #9aa1ad; font-variant-numeric: tabular-nums; }
+  textarea { flex: 1; resize: none; border: 0; outline: none; padding: 14px 16px; background: #0e1013; color: #d7dae0;
+    font: 12.5px/1.55 ui-monospace, "SF Mono", Menlo, monospace; tab-size: 2; white-space: pre; }
+  .right { overflow: auto; }
+  .right .scope-doc { min-height: 100%; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="left">
+    <div class="bar"><b>Scope</b> playground
+      <span id="stat"></span>
+      <select id="pick"><option value="agent-platform">Relay (agent platform)</option><option value="deep">Forty levels deep</option></select>
+    </div>
+    <textarea id="src" spellcheck="false"></textarea>
+  </div>
+  <div class="right" id="out"></div>
+</div>
+<script src="../dist/scope.iife.js"></script>
+<script>
+  const ta = document.getElementById('src');
+  const stat = document.getElementById('stat');
+  let view = null, timer = 0;
+  function render() {
+    const t0 = performance.now();
+    if (!view) view = Scope.render(document.getElementById('out'), ta.value, { theme: 'dark' });
+    else view.update(ta.value);
+    const n = view.doc.worlds.reduce((a, w) => a + w.nodes.length, 0);
+    stat.textContent = `${n} nodes · ${(performance.now() - t0).toFixed(1)} ms`;
+  }
+  ta.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(render, 90); });
+  ta.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab') { e.preventDefault(); document.execCommand('insertText', false, '  '); }
+  });
+  async function load(name) {
+    ta.value = await (await fetch(`../examples/${name}.scope`)).text();
+    view?.destroy(); view = null; render();
+  }
+  document.getElementById('pick').onchange = (e) => load(e.target.value);
+  load('agent-platform');
+</script>
+</body>
+</html>

@@ -51,6 +51,8 @@ export class WorldViewer {
   private searchBox: HTMLInputElement;
   private searchWrap: HTMLElement;
   private hint: HTMLElement;
+  private card: HTMLElement;
+  private cardTimer = 0;
   private tour: { idx: number; step: number } | null = null;
   private tourBtn: HTMLButtonElement | null = null;
   focused = false;
@@ -68,7 +70,7 @@ export class WorldViewer {
     el.appendChild(this.canvas);
     this.ctx = this.canvas.getContext('2d', { alpha: false })!;
     this.theme = this.resolveTheme();
-    this.textCache = new TextCache(this.ctx, this.theme);
+    this.textCache = new TextCache(this.theme);
 
     this.crumbs = div('scope-crumbs');
     this.tourBar = div('scope-tour');
@@ -79,7 +81,8 @@ export class WorldViewer {
     this.searchWrap.appendChild(this.searchBox);
     this.hint = div('scope-hint');
     this.hint.textContent = 'Click to explore · scroll to zoom · drag to pan';
-    el.append(this.crumbs, this.tourBar, this.searchWrap, this.hint);
+    this.card = div('scope-card');
+    el.append(this.crumbs, this.tourBar, this.searchWrap, this.hint, this.card);
     if (opts.controls !== false) el.appendChild(this.buildControls());
 
     this.setWorld(world, true);
@@ -134,7 +137,7 @@ export class WorldViewer {
     }
     this.space = space;
     if (this.renderer) this.renderer.setSpace(space);
-    else this.renderer = new Renderer(this.ctx, space, this.theme);
+    else this.renderer = new Renderer(this.ctx, space, this.theme, this.textCache);
     if (initial) {
       this.resize();
       this.cam = space.fitCamera(0);
@@ -413,7 +416,7 @@ export class WorldViewer {
     const vis = this.frame?.vis ?? [];
     for (let i = vis.length - 1; i >= 0; i--) {
       const v = vis[i];
-      if (v.alpha < 0.35) continue;
+      if (v.off || v.alpha < 0.35) continue;
       if (x >= v.x && x <= v.x + v.w && y >= v.y && y <= v.y + v.h) return v.node;
     }
     return -1;
@@ -441,6 +444,7 @@ export class WorldViewer {
         const dy = e.deltaY * unit;
         this.flight = null;
         this.hideHint();
+        this.hideCard();
         if (e.ctrlKey || e.metaKey) {
           // trackpad pinch (or ⌘+wheel)
           this.zoomAt(p.x, p.y, Math.exp(-dy * 0.0105));
@@ -475,6 +479,7 @@ export class WorldViewer {
         this.pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
       }
       this.setFocused(true);
+      this.hideCard();
     });
     el.addEventListener('pointermove', (e) => {
       const p = this.local(e);
@@ -485,6 +490,8 @@ export class WorldViewer {
         if (h !== this.state.hover) {
           this.state.hover = h;
           this.invalidate();
+          this.hideCard();
+          if (h >= 0) this.cardTimer = window.setTimeout(() => this.showCard(h, p.x, p.y), 380);
         }
         return;
       }
@@ -527,6 +534,7 @@ export class WorldViewer {
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', end);
     el.addEventListener('pointerleave', () => {
+      this.hideCard();
       if (this.state.hover !== -1 && !this.dragging) {
         this.state.hover = -1;
         this.invalidate();
@@ -572,6 +580,50 @@ export class WorldViewer {
     if (this.focused === f) return;
     this.focused = f;
     this.el.classList.toggle('focused', f);
+  }
+
+  /** Hover card: the node's detail when it is still too small to read on the canvas. */
+  private showCard(node: number, x: number, y: number) {
+    const v = this.frame?.byNode.get(node);
+    const n = this.world.nodes[node];
+    if (!v || this.dragging || this.flight) return;
+    const L = this.layout.nodes[node];
+    const notePx = 5 * v.k;
+    const labelPx = 14 * v.k;
+    const unreadable = (n.note && notePx < 7) || labelPx < 9 || (L.sig && 9 * v.k < 7) || (L.container && labelPx < 11 && n.children.length);
+    if (!unreadable) return;
+    const head = div('scope-card-head');
+    const kind = span(n.kind, 'scope-card-kind');
+    const title = span(n.label, 'scope-card-title');
+    head.append(title, kind);
+    const parts: HTMLElement[] = [head];
+    if (n.signature) {
+      const sig = div('scope-card-sig');
+      sig.textContent = n.signature;
+      parts.push(sig);
+    }
+    for (const para of n.note ?? []) {
+      const p = div('scope-card-note');
+      p.appendChild(renderInline(para, () => {}));
+      parts.push(p);
+    }
+    const meta = div('scope-card-meta');
+    const kids = n.children.length;
+    meta.textContent = `${n.path}${kids ? ` · ${kids} inside` : ''}`;
+    parts.push(meta);
+    this.card.replaceChildren(...parts);
+    const W = this.space.vw;
+    const H = this.space.vh;
+    this.card.classList.add('on');
+    const cw = this.card.offsetWidth;
+    const ch = this.card.offsetHeight;
+    this.card.style.left = `${Math.min(W - cw - 8, x + 14)}px`;
+    this.card.style.top = `${y + 18 + ch > H ? Math.max(8, y - ch - 10) : y + 18}px`;
+  }
+
+  private hideCard() {
+    clearTimeout(this.cardTimer);
+    this.card.classList.remove('on');
   }
 
   private hideHint() {

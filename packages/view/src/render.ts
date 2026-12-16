@@ -12,8 +12,12 @@ export type Vis = {
   k: number;
   /** interior transform (containers) */
   xf: Xf;
-  /** how solidly it is shown (0..1) */
+  /** how solidly it is shown (0..1): legibility of its level */
   alpha: number;
+  /** opacity used to paint it */
+  paint: number;
+  /** recorded for edge routing only; not painted */
+  off: boolean;
 };
 
 export type FrameState = {
@@ -34,6 +38,8 @@ export type FrameResult = {
   offscreenTargets: { node: number; x: number; y: number; angle: number; label: string }[];
 };
 
+type Agg = { a: Vis; b: Vis; edges: Edge[]; folded: boolean; lca: number };
+
 const LEG0 = 4.5; // child label px where children start to read
 const LEG1 = 9.5;
 const MAX_DRAW = 9000;
@@ -43,8 +49,10 @@ export class TextCache {
   private ctx: CanvasRenderingContext2D;
   private cache = new Map<string, number>();
   private theme: Theme;
-  constructor(ctx: CanvasRenderingContext2D, theme: Theme) {
-    this.ctx = ctx;
+  constructor(theme: Theme) {
+    // a private context: measuring must never disturb the drawing context's font state
+    const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(1, 1) : document.createElement('canvas');
+    this.ctx = c.getContext('2d') as CanvasRenderingContext2D;
     this.theme = theme;
   }
   setTheme(t: Theme) {
@@ -76,11 +84,11 @@ export class Renderer {
   /** edges indexed by endpoint for highlight */
   private edgesOf: Map<number, number[]> = new Map();
 
-  constructor(ctx: CanvasRenderingContext2D, space: Space, theme: Theme) {
+  constructor(ctx: CanvasRenderingContext2D, space: Space, theme: Theme, text: TextCache) {
     this.ctx = ctx;
     this.space = space;
     this.theme = theme;
-    this.text = new TextCache(ctx, theme);
+    this.text = text;
     this.index();
   }
 
@@ -112,15 +120,29 @@ export class Renderer {
     const rootXf = path.get(0)!;
     this.drawDots(rootXf);
 
-    const rootVis: Vis = { node: 0, x: -1e9, y: -1e9, w: 2e9, h: 2e9, k: rootXf.k, xf: rootXf, alpha: 1 };
+    // pass 1: decide what is visible (and where everything nearby is)
+    const rootVis: Vis = { node: 0, x: -1e9, y: -1e9, w: 2e9, h: 2e9, k: rootXf.k, xf: rootXf, alpha: 1, paint: 1, off: false };
     res.byNode.set(0, rootVis);
-    this.drawChildren(0, rootXf, 1, path, st, res);
-    this.drawEdges(res, st);
+    this.collect(0, rootXf, 1, path, res);
+
+    // pass 2: edges, split into those that tuck under sibling boxes and those that reach deeper
+    const { under, over } = this.aggregateEdges(res, st);
+    const ns = space.world.nodes;
+    const ls = space.layout.nodes;
+    for (const g of under.get(0) ?? []) this.paintEdge(g, st, res);
+    for (const v of res.vis) {
+      if (v.off) continue;
+      this.drawNode(ns[v.node], ls[v.node], v, st);
+      const u = under.get(v.node);
+      if (u) for (const g of u) this.paintEdge(g, st, res);
+    }
+    for (const g of over) this.paintEdge(g, st, res);
     this.drawOffscreen(res);
+
     // focus: deepest container that covers the centre substantially
     let focus = 0;
     for (const v of res.vis) {
-      if (v.alpha < 0.6) continue;
+      if (v.off || v.alpha < 0.6) continue;
       if (v.x <= W / 2 && v.x + v.w >= W / 2 && v.y <= H / 2 && v.y + v.h >= H / 2 && (v.w > W * 0.3 || v.h > H * 0.3))
         focus = v.node;
     }
@@ -143,40 +165,39 @@ export class Renderer {
     ctx.globalAlpha = 1;
   }
 
-  private drawChildren(p: number, xf: Xf, parentAlpha: number, path: Map<number, Xf>, st: FrameState, res: FrameResult) {
+  /** Pre-order walk of everything worth drawing. Off-screen siblings are recorded (not descended) so edges can fold onto them. */
+  private collect(p: number, xf: Xf, parentPaint: number, path: Map<number, Xf>, res: FrameResult) {
     const { space } = this;
     const W = space.vw;
     const H = space.vh;
     const ns = space.world.nodes;
     const ls = space.layout.nodes;
     const labelPx = M.label * xf.k;
-    const leg = p === 0 ? 1 : smoothstep(LEG0, LEG1, labelPx);
-    // silhouettes visible before legibility; fully solid once legible
-    const alpha = parentAlpha * (0.28 + 0.72 * leg);
     if (labelPx < 0.9) return;
+    const leg = p === 0 ? 1 : smoothstep(LEG0, LEG1, labelPx);
+    // silhouettes are visible before they are legible; fully solid once legible
+    const paint = parentPaint * (0.28 + 0.72 * leg);
+    const alpha = leg * (res.byNode.get(p)?.alpha ?? 1);
 
     for (const c of ns[p].children) {
-      if (res.drawn > MAX_DRAW) return;
       const L = ls[c];
       const x = xf.k * L.x + xf.tx;
       const y = xf.k * L.y + xf.ty;
       const w = xf.k * L.w;
       const h = xf.k * L.h;
-      if (x > W || y > H || x + w < 0 || y + h < 0) continue;
-      if (w < 1.2) continue;
-      res.drawn++;
+      const off = x > W || y > H || x + w < 0 || y + h < 0 || w < 1.2 || res.drawn > MAX_DRAW;
       const cxf = path.get(c) ?? space.childXf(xf, c);
-      const v: Vis = { node: c, x, y, w, h, k: xf.k, xf: cxf, alpha: leg * parentAlpha };
+      const v: Vis = { node: c, x, y, w, h, k: xf.k, xf: cxf, alpha, paint, off };
       res.vis.push(v);
       res.byNode.set(c, v);
-      this.drawNode(ns[c], L, v, alpha, leg, st);
-      if (L.container && w > 16) {
-        this.drawChildren(c, cxf, alpha, path, st, res);
-      }
+      if (off) continue;
+      res.drawn++;
+      if (L.container && w > 16) this.collect(c, cxf, paint, path, res);
     }
   }
 
-  private drawNode(n: ScopeNode, L: NodeLayout, v: Vis, alpha: number, leg: number, st: FrameState) {
+  private drawNode(n: ScopeNode, L: NodeLayout, v: Vis, st: FrameState) {
+    const alpha = v.paint;
     const { ctx, theme } = this;
     const { x, y, w, h, k } = v;
     const paint = paintFor(n.style.hue, theme);
@@ -278,7 +299,6 @@ export class Renderer {
         if (L.noteLines.length) this.drawNote(L.noteLines, x + pad, ty + 4 * k, k, base);
       }
     }
-    void leg;
     ctx.globalAlpha = 1;
   }
 
@@ -399,15 +419,17 @@ export class Renderer {
     return null;
   }
 
-  private drawEdges(res: FrameResult, st: FrameState) {
-    const { ctx, space, theme } = this;
-    const world = space.world;
-    type Agg = { a: Vis; b: Vis; edges: Edge[]; folded: boolean };
+  private aggregateEdges(res: FrameResult, st: FrameState) {
+    const { space } = this;
+    const ns = space.world.nodes;
+    const W = space.vw;
+    const H = space.vh;
     const agg = new Map<string, Agg>();
-    for (const e of world.edges) {
+    for (const e of space.world.edges) {
       const a = this.visibleEndpoint(e.from, res);
       const b = this.visibleEndpoint(e.to, res);
       if (!a || !b || a === b) continue;
+      if (a.off && b.off) continue;
       if (space.isAncestor(a.node, b.node) || space.isAncestor(b.node, a.node)) continue;
       const key = `${a.node}>${b.node}`;
       const folded = a.node !== e.from || b.node !== e.to;
@@ -415,72 +437,85 @@ export class Renderer {
       if (g) {
         g.edges.push(e);
         g.folded ||= folded;
-      } else agg.set(key, { a, b, edges: [e], folded });
+      } else agg.set(key, { a, b, edges: [e], folded, lca: -1 });
     }
-
-    const hl = st.hover >= 0 ? st.hover : st.selected;
-    const W = space.vw;
-    const H = space.vh;
+    const under = new Map<number, Agg[]>();
+    const over: Agg[] = [];
     for (const g of agg.values()) {
       const { a, b } = g;
-      // both far off-screen on the same side? skip
       if ((a.x + a.w < 0 && b.x + b.w < 0) || (a.x > W && b.x > W) || (a.y + a.h < 0 && b.y + b.h < 0) || (a.y > H && b.y > H)) continue;
-      if (Math.abs(a.x) > 4e5 || Math.abs(b.x) > 4e5 || Math.abs(a.y) > 4e5 || Math.abs(b.y) > 4e5) {
-        continue;
-      }
-      const lca = space.lca(a.node, b.node);
-      const lv = res.byNode.get(lca);
-      const kL = lv ? lv.xf.k : a.k;
-      const e0 = g.edges[0];
-      const touches =
-        hl >= 0 && (space.isAncestor(hl, a.node) || space.isAncestor(hl, b.node) || space.isAncestor(a.node, hl) || space.isAncestor(b.node, hl));
-      const dim = hl >= 0 && !touches;
-      const alpha = Math.min(a.alpha, b.alpha) * (dim ? 0.18 : 1) * smoothstep(0.08, 0.35, kL);
-      if (alpha < 0.02) continue;
-      res.edgesDrawn++;
+      if (Math.abs(a.x) > 4e5 || Math.abs(b.x) > 4e5 || Math.abs(a.y) > 4e5 || Math.abs(b.y) > 4e5) continue;
+      g.lca = space.lca(a.node, b.node);
+      if (ns[a.node].parent === g.lca && ns[b.node].parent === g.lca) {
+        const l = under.get(g.lca);
+        if (l) l.push(g);
+        else under.set(g.lca, [g]);
+      } else over.push(g);
+    }
+    void st;
+    return { under, over };
+  }
 
-      const heavy = e0.arrow === '=>';
-      let lw = Math.max(0.8, Math.min(2.6, 1.3 * Math.sqrt(kL))) * (heavy ? 1.8 : 1);
-      if (g.edges.length > 1) lw *= Math.min(2.2, 1 + Math.log2(g.edges.length) * 0.35);
-      const color = e0.attrs.color ? (e0.attrs.color.startsWith('#') ? e0.attrs.color : paintFor(e0.attrs.color, theme).stroke) : touches ? theme.focus : theme.edge;
+  private paintEdge(g: Agg, st: FrameState, res: FrameResult) {
+    const { ctx, space, theme } = this;
+    const { a, b, lca } = g;
+    const lv = res.byNode.get(lca);
+    const kL = lv ? lv.xf.k : a.k;
+    const e0 = g.edges[0];
+    const hl = st.hover >= 0 ? st.hover : st.selected;
+    const touches =
+      hl >= 0 && (space.isAncestor(hl, a.node) || space.isAncestor(hl, b.node) || space.isAncestor(a.node, hl) || space.isAncestor(b.node, hl));
+    const dim = (hl >= 0 && !touches) || (st.marks !== null && !st.marks.has(a.node) && !st.marks.has(b.node));
+    const alpha = Math.min(a.alpha, b.alpha) * (dim ? 0.16 : 1) * smoothstep(0.08, 0.35, kL);
+    if (alpha < 0.02) return;
+    res.edgesDrawn++;
 
-      // geometry: use the layout route when the visible endpoints are siblings with a route
-      const pts = this.routeFor(a, b, lca, res) ?? this.dynamicCurve(a, b);
-      ctx.globalAlpha = alpha;
-      ctx.strokeStyle = color;
-      ctx.fillStyle = color;
-      ctx.lineWidth = lw;
-      const dashed = e0.arrow === '~>' || e0.attrs.style === 'dashed';
-      ctx.setLineDash(dashed ? [6 * Math.min(1.5, lw), 5 * Math.min(1.5, lw)] : e0.attrs.style === 'dotted' ? [1.5, 4] : []);
+    const heavy = e0.arrow === '=>';
+    let lw = Math.max(0.8, Math.min(2.6, 1.3 * Math.sqrt(kL))) * (heavy ? 1.8 : 1);
+    if (g.edges.length > 1) lw *= Math.min(2.2, 1 + Math.log2(g.edges.length) * 0.35);
+    const color = e0.attrs.color
+      ? e0.attrs.color.startsWith('#')
+        ? e0.attrs.color
+        : paintFor(e0.attrs.color, theme).stroke
+      : touches
+        ? theme.focus
+        : theme.edge;
+
+    // geometry: use the layout route when the visible endpoints are siblings with a route
+    const pts = this.routeFor(a, b, lca, res) ?? this.dynamicCurve(a, b);
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = lw;
+    const dashed = e0.arrow === '~>' || e0.attrs.style === 'dashed';
+    ctx.setLineDash(dashed ? [6 * Math.min(1.5, lw), 5 * Math.min(1.5, lw)] : e0.attrs.style === 'dotted' ? [1.5, 4] : []);
+    ctx.beginPath();
+    ctx.moveTo(pts[0], pts[1]);
+    for (let i = 2; i < pts.length; i += 6) ctx.bezierCurveTo(pts[i], pts[i + 1], pts[i + 2], pts[i + 3], pts[i + 4], pts[i + 5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const n = pts.length;
+    const head = Math.max(5, Math.min(14, lw * 4.2));
+    if (e0.arrow !== '--') this.arrowHead(pts[n - 2], pts[n - 1], pts[n - 4], pts[n - 3], head);
+    if (e0.arrow === '<->') this.arrowHead(pts[0], pts[1], pts[2], pts[3], head);
+
+    // label
+    const labels = [...new Set(g.edges.map((e) => e.label).filter(Boolean))] as string[];
+    let text = labels.length === 1 ? labels[0] : labels.length > 1 ? `${labels[0]} +${labels.length - 1}` : '';
+    if (g.folded && g.edges.length > 1) text = text ? `${text} · ${g.edges.length}` : `${g.edges.length} links`;
+    const fpx = Math.min(13, 10.5 * kL);
+    if (text && fpx > 6.5) {
+      const m = bezierMid(pts);
+      ctx.font = fontStr(fpx, false, false, theme);
+      const tw = ctx.measureText(text).width;
+      ctx.globalAlpha = alpha * smoothstep(6.5, 9, fpx);
+      ctx.fillStyle = theme.edgeLabelBg;
       ctx.beginPath();
-      ctx.moveTo(pts[0], pts[1]);
-      ctx.bezierCurveTo(pts[2], pts[3], pts[4], pts[5], pts[6], pts[7]);
-      for (let i = 8; i < pts.length; i += 6) ctx.bezierCurveTo(pts[i], pts[i + 1], pts[i + 2], pts[i + 3], pts[i + 4], pts[i + 5]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      const n = pts.length;
-      const head = Math.max(5, Math.min(14, lw * 4.2));
-      if (e0.arrow !== '--') this.arrowHead(pts[n - 2], pts[n - 1], pts[n - 4], pts[n - 3], head);
-      if (e0.arrow === '<->') this.arrowHead(pts[0], pts[1], pts[2], pts[3], head);
-
-      // label
-      const labels = [...new Set(g.edges.map((e) => e.label).filter(Boolean))] as string[];
-      let text = labels.length === 1 ? labels[0] : labels.length > 1 ? `${labels[0]} +${labels.length - 1}` : '';
-      if (g.folded && g.edges.length > 1) text = text ? `${text} · ${g.edges.length}` : `${g.edges.length} links`;
-      const fpx = Math.min(13, 10.5 * kL);
-      if (text && fpx > 6.5) {
-        const m = bezierMid(pts);
-        ctx.font = fontStr(fpx, false, false, theme);
-        const tw = ctx.measureText(text).width;
-        ctx.globalAlpha = alpha * smoothstep(6.5, 9, fpx);
-        ctx.fillStyle = theme.edgeLabelBg;
-        ctx.beginPath();
-        ctx.roundRect(m[0] - tw / 2 - 5, m[1] - fpx * 0.75, tw + 10, fpx * 1.5, fpx * 0.5);
-        ctx.fill();
-        ctx.fillStyle = touches ? theme.focus : theme.muted;
-        ctx.textBaseline = 'middle';
-        ctx.fillText(text, m[0] - tw / 2, m[1] + fpx * 0.04);
-      }
+      ctx.roundRect(m[0] - tw / 2 - 5, m[1] - fpx * 0.75, tw + 10, fpx * 1.5, fpx * 0.5);
+      ctx.fill();
+      ctx.fillStyle = touches ? theme.focus : theme.muted;
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, m[0] - tw / 2, m[1] + fpx * 0.04);
     }
     ctx.globalAlpha = 1;
   }
@@ -559,7 +594,7 @@ export class Renderer {
         [e.to, e.from],
       ]) {
         const a = this.visibleEndpoint(src, res);
-        if (!a || a.alpha < 0.9) continue;
+        if (!a || a.off || a.alpha < 0.9) continue;
         const acx = a.x + a.w / 2;
         const acy = a.y + a.h / 2;
         if (acx < 0 || acx > W || acy < 0 || acy > H) continue;

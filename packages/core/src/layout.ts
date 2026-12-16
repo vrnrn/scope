@@ -130,13 +130,18 @@ export function layoutWorld(world: World, measure: Measurer = approxMeasure): Wo
     if (mode === 'row') res = line(sizes, 'x');
     else if (mode === 'column') res = line(sizes, 'y');
     else if (mode === 'flow' && edges.length) {
+      const fit = (r: PlaceResult) => Math.abs(Math.log(r.w / r.h / target)) + 0.15 * Math.log((r.w * r.h) / 1e4);
       if (fixedDir) res = layered(sizes, edges, fixedDir);
       else {
         // pick the direction whose shape best fits the frame it will be shown in
         const a = layered(sizes, edges, 'down');
         const b = layered(sizes, edges, 'right');
-        const fit = (r: PlaceResult) => Math.abs(Math.log(r.w / r.h / target)) + 0.15 * Math.log((r.w * r.h) / 1e4);
         res = fit(b) < fit(a) - 0.05 ? b : a;
+        // long chains make slivers: a grid in declaration order reads better there
+        if (!n.style.layout && kids.length >= 8 && Math.abs(Math.log(res.w / res.h / target)) > Math.log(3)) {
+          const g = grid(sizes, target);
+          if (fit(g) < fit(res) - 0.3) res = g;
+        }
       }
     } else res = grid(sizes, target);
 

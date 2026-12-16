@@ -4,7 +4,7 @@ export const CSS = /* css */ `
   --scope-accent: #2563eb; --scope-paper: #ffffff; --scope-code: rgba(0,0,0,.045);
   --scope-font: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --scope-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
-  color: var(--scope-fg); background: var(--scope-paper);
+  color: var(--scope-fg); background: var(--scope-paper); container: scope-doc / inline-size;
   font: 16px/1.65 var(--scope-font); -webkit-font-smoothing: antialiased;
 }
 @media (prefers-color-scheme: dark) {
@@ -36,7 +36,7 @@ export const CSS = /* css */ `
 .scope-doc a.scope-ref { border-bottom: 1.5px dotted currentColor; text-decoration: none; font-weight: 500; }
 .scope-doc a.scope-ref::before { content: "◎ "; font-size: .78em; opacity: .7; }
 .scope-doc .scope-world { margin: 1.6em -140px 2em; }
-@media (max-width: 1080px) { .scope-doc .scope-world { margin-left: 0; margin-right: 0; } }
+@container scope-doc (max-width: 1060px) { .scope-doc .scope-world { margin-left: 0; margin-right: 0; } }
 .scope-doc .scope-world figcaption { font-size: .82em; color: var(--scope-muted); text-align: center; margin-top: 8px; }
 .scope-doc .scope-diagnostics { position: sticky; top: 0; z-index: 5; }
 .scope-diag { font: 12px/1.4 var(--scope-mono); padding: 6px 14px; cursor: pointer; }
@@ -87,6 +87,17 @@ export const CSS = /* css */ `
 .scope-tour-body { flex: 1; padding: 0 4px; min-width: 0; }
 .scope-tour-head { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--scope-muted, #777); }
 .scope-tour-cap { font-size: 14px; line-height: 1.45; color: var(--scope-fg, #222); }
+.scope-card { position: absolute; z-index: 3; max-width: 320px; padding: 9px 11px; border-radius: 10px; pointer-events: none;
+  background: var(--scope-chrome); box-shadow: 0 0 0 1px var(--scope-chrome-line), 0 10px 30px rgba(0,0,0,.18); backdrop-filter: blur(10px);
+  opacity: 0; transform: translateY(3px); transition: opacity .12s, transform .12s; font-size: 12.5px; line-height: 1.45; color: var(--scope-fg, #222); }
+.scope-card.on { opacity: 1; transform: none; }
+.scope-card-head { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; }
+.scope-card-title { font-weight: 650; font-size: 13.5px; }
+.scope-card-kind { font-size: 10px; letter-spacing: .07em; text-transform: uppercase; color: var(--scope-muted, #777); }
+.scope-card-sig { font: 11.5px var(--scope-mono, monospace); color: var(--scope-muted, #777); margin-top: 2px; word-break: break-word; }
+.scope-card-note { margin-top: 5px; }
+.scope-card-note code { font: .92em var(--scope-mono, monospace); }
+.scope-card-meta { margin-top: 6px; font: 10.5px var(--scope-mono, monospace); color: var(--scope-muted, #888); opacity: .8; }
 .scope-tour-cap code { font: .9em var(--scope-mono, monospace); }
 `;
 

@@ -1,0 +1,57 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Scope bench</title>
+<style>html,body{margin:0;height:100%;background:#111}#v{position:absolute;inset:0}</style></head>
+<body><div id="v"></div>
+<script src="../dist/scope.iife.js"></script>
+<script>
+// Synthetic repo: S services x M modules x F files x N fns, with cross edges.
+const P = new URLSearchParams(location.search);
+const S = +(P.get('s') || 12), M = +(P.get('m') || 10), F = +(P.get('f') || 10), N = +(P.get('n') || 10);
+let src = '::: Bench\n';
+for (let s = 0; s < S; s++) {
+  src += `service s${s} "Service ${s}"\n  > Service number ${s} handles a slice of the traffic.\n`;
+  for (let m = 0; m < M; m++) {
+    src += `  module m${m} "module_${m}"\n`;
+    for (let f = 0; f < F; f++) {
+      src += `    file f${f} "file_${f}.ts"\n`;
+      for (let n = 0; n < N; n++) src += `      fn fn${n}(a: string, b: number): Result\n        > Does step ${n} of the pipeline, validating input and returning a result object.\n`;
+      for (let n = 0; n + 1 < N; n += 3) src += `      fn${n} -> fn${n + 1}\n`;
+    }
+    src += `    f0 -> f${F - 1}\n`;
+  }
+  for (let m = 0; m + 1 < M; m++) src += `  m${m}.f1.fn2 -> m${m + 1}.f2.fn3\n`;
+}
+for (let s = 0; s < S; s++) src += `s${s}.m1.f1.fn1 -> s${(s + 1) % S}.m2.f3.fn4 "rpc"\ns${s}.m0 ~> s${(s + 5) % S}.m3 "event"\n`;
+src += ':::\n';
+const t0 = performance.now();
+const doc = Scope.parse(src);
+const t1 = performance.now();
+const v = new Scope.WorldViewer(document.getElementById('v'), doc.worlds[0], { theme: 'dark' });
+const t2 = performance.now();
+window.result = { nodes: doc.worlds[0].nodes.length, edges: doc.worlds[0].edges.length, parseMs: +(t1 - t0).toFixed(1), layoutAndMountMs: +(t2 - t1).toFixed(1) };
+window.v = v;
+// Benchmark: time synchronous redraws at a series of zoom levels along a dive.
+window.bench = () => {
+  const r = v['renderer'];
+  const stops = [];
+  v.cam = v.space.fitCamera(0);
+  const target = doc.worlds[0].nodes.findIndex(n => n.path === 's5.m4.f3.fn6');
+  const end = v.space.fitCamera(target);
+  const frame = 0;
+  const lift = v.space.liftCamera(end, 0);
+  const z0 = v.cam.z, z1 = lift.z;
+  const out = [];
+  for (let i = 0; i <= 24; i++) {
+    const t = i / 24;
+    const z = z0 * Math.pow(z1 / z0, t);
+    const cam = v.space.reroot({ anchor: 0, cx: v.cam.cx + (lift.cx - v.cam.cx) * Math.min(1, t * 1.5), cy: v.cam.cy + (lift.cy - v.cam.cy) * Math.min(1, t * 1.5), z });
+    const times = [];
+    let res;
+    for (let k = 0; k < 5; k++) { const a = performance.now(); res = r.draw(cam, { hover: -1, selected: -1, marks: null, moving: false }); times.push(performance.now() - a); }
+    times.sort((a, b) => a - b);
+    out.push({ zoom: +(z / z0).toExponential(1), ms: +times[2].toFixed(2), drawn: res.drawn, edges: res.edgesDrawn });
+  }
+  v.invalidate();
+  return out;
+};
+</script></body></html>
