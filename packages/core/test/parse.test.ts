@@ -138,3 +138,27 @@ test('large generated world lays out quickly', () => {
   assert.ok(w.nodes.length > 1500);
   assert.ok(t2 - t0 < 1500, `parse ${t1 - t0}ms layout ${t2 - t1}ms`);
 });
+
+test('label escapes, object return types and prose comments', () => {
+  const d = parse(`<!-- generated:
+  keep this out -->
+Intro.
+
+::: W
+fn make(a: { x: number }): { ok: boolean, n: Map<string, number> } "Make \\"it\\"" #t {color: red}
+fn cb(f: (x: number) => void): Promise<{ id: string }>
+fn plain(): Foo {color: blue}
+:::
+`);
+  assert.equal(d.blocks[0].t, 'para');
+  assert.equal(d.blocks.length, 2);
+  const [, make, cb, plain] = d.worlds[0].nodes;
+  assert.equal(make.signature, '(a: { x: number }): { ok: boolean, n: Map<string, number> }');
+  assert.equal(make.label, 'Make "it"');
+  assert.deepEqual(make.tags, ['t']);
+  assert.equal(make.style.hue, 'red');
+  assert.equal(cb.signature, '(f: (x: number) => void): Promise<{ id: string }>');
+  assert.equal(plain.signature, '(): Foo');
+  assert.equal(plain.style.hue, 'blue');
+  assert.equal(d.diagnostics.length, 0);
+});

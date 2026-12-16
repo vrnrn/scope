@@ -140,11 +140,11 @@ export class WorldViewer {
     else this.renderer = new Renderer(this.ctx, space, this.theme, this.textCache);
     if (initial) {
       this.resize();
-      this.cam = space.fitCamera(0);
+      this.cam = space.fitCamera(space.home());
     } else {
       const same = prevPath !== null ? world.nodes.findIndex((n) => n.path === prevPath) : -1;
       if (same >= 0) this.cam = space.reroot({ ...prevCam, anchor: same });
-      else this.cam = space.fitCamera(0);
+      else this.cam = space.fitCamera(space.home());
     }
     this.state.selected = -1;
     this.state.hover = -1;
@@ -167,7 +167,7 @@ export class WorldViewer {
     this.space.vw = w;
     this.space.vh = h;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (fresh && w > 1) this.cam = this.space.fitCamera(0);
+    if (fresh && w > 1) this.cam = this.space.fitCamera(this.space.home());
     this.invalidate();
   }
 
@@ -276,7 +276,7 @@ export class WorldViewer {
   }
 
   fit() {
-    this.flyTo(0);
+    this.flyTo(this.space.home());
   }
 
   select(node: number) {

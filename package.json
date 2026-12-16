@@ -8,7 +8,8 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test 'packages/*/test/**/*.test.ts'",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc --noEmit -p packages/cli/tsconfig.json && tsc --noEmit -p packages/vscode/tsconfig.json",
+    "scope": "node packages/cli/dist/scope.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

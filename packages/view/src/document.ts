@@ -1,4 +1,4 @@
-import { findNode, parse, type Block, type ScopeDoc, type World } from '@scope/core';
+import { expandMounts, findNode, parse, sourceOf, type Block, type MountHost, type ScopeDoc, type World } from '@scope/core';
 import { renderInline } from './inline-html.ts';
 import { WorldViewer, type ViewerOptions } from './viewer.ts';
 import { injectStyles } from './styles.ts';
@@ -8,6 +8,13 @@ export type DocumentOptions = ViewerOptions & {
   onBlockClick?: (line: number) => void;
   /** Extra CSS class on the root. */
   className?: string;
+  /** CSP nonce for the injected stylesheet. */
+  styleNonce?: string;
+  /**
+   * Resolve `@ path` mounts (SPEC §2.8). `file` names this document for the host; `host.read` must be
+   * synchronous, so prefetch mounted files in browsers. Line numbers then refer to the expanded text.
+   */
+  mounts?: { host: MountHost; file: string };
 };
 
 /**
@@ -23,7 +30,7 @@ export class ScopeDocumentView {
   private diag: HTMLElement;
 
   constructor(root: HTMLElement, src: string, opts: DocumentOptions = {}) {
-    injectStyles(root.getRootNode() as Document | ShadowRoot);
+    injectStyles(root.getRootNode() as Document | ShadowRoot, opts.styleNonce);
     this.root = root;
     this.opts = opts;
     root.classList.add('scope-doc');
@@ -37,6 +44,7 @@ export class ScopeDocumentView {
   }
 
   update(src: string) {
+    if (this.opts.mounts) src = sourceOf(expandMounts(this.opts.mounts.file, this.opts.mounts.host, src));
     const doc = parse(src);
     this.doc = doc;
     const theme = doc.meta.theme as DocumentOptions['theme'] | undefined;
@@ -165,20 +173,29 @@ export class ScopeDocumentView {
     return el;
   }
 
-  /** Scroll to a world and fly its camera to a node. */
-  followRef(worldId: string | null, path: string) {
+  /**
+   * Scroll to a world and fly its camera to a node. `focus: false` leaves keyboard focus
+   * where it is (e.g. in an editor driving the preview). Returns false if nothing matched.
+   */
+  followRef(worldId: string | null, path: string, opts: { focus?: boolean } = {}): boolean {
     const w = this.doc.worlds.find((x) => x.id === worldId) ?? this.doc.worlds[0];
-    if (!w) return;
+    if (!w) return false;
     const v = this.viewers.get(w.id);
-    if (!v) return;
-    const idx = findNode(w, path);
-    if (idx < 0) return;
+    if (!v) return false;
+    const idx = path ? findNode(w, path) : 0;
+    if (idx < 0) return false;
     const fig = v.el.parentElement!;
     const r = fig.getBoundingClientRect();
-    if (r.top < 0 || r.bottom > innerHeight) fig.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    v.select(idx);
+    if (r.bottom < 80 || r.top > innerHeight - 80) fig.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    v.select(idx === 0 ? -1 : idx);
     v.flyTo(idx);
-    v.el.focus({ preventScroll: true });
+    if (opts.focus !== false) v.el.focus({ preventScroll: true });
+    return true;
+  }
+
+  /** Re-read theme (data-theme / CSS variables / color scheme) in every viewer. */
+  refreshTheme() {
+    for (const v of this.viewers.values()) v?.setTheme('auto');
   }
 
   destroy() {

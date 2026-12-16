@@ -1,0 +1,34 @@
+/* Scope inside VS Code: shared by the preview panel and the Markdown preview. */
+
+/* Map the editor's theme onto Scope's variables. Only when the document's theme matches the
+   editor's kind: a document may force `theme: light|dark` in its front matter. */
+body.vscode-light .scope-doc.scope-vscode[data-theme=light],
+body.vscode-high-contrast-light .scope-doc.scope-vscode[data-theme=light],
+body.vscode-dark .scope-doc.scope-vscode[data-theme=dark],
+body.vscode-high-contrast:not(.vscode-high-contrast-light) .scope-doc.scope-vscode[data-theme=dark] {
+  --scope-paper: var(--vscode-editor-background);
+  --scope-bg: var(--vscode-sideBar-background, var(--vscode-editor-background));
+  --scope-fg: var(--vscode-editor-foreground);
+  --scope-muted: var(--vscode-descriptionForeground);
+  --scope-accent: var(--vscode-textLink-foreground);
+  --scope-line: var(--vscode-widget-border, var(--vscode-panel-border, rgba(128, 128, 128, .28)));
+  --scope-code: var(--vscode-textCodeBlock-background);
+  --scope-font: var(--vscode-font-family);
+  --scope-mono: var(--vscode-editor-font-family);
+}
+
+/* Preview panel (the webview's body holds only #scope-root) */
+body:has(> #scope-root) { padding: 0; }
+#scope-root.scope-doc { min-height: 100vh; }
+
+/* ```scope fences in the Markdown preview */
+.scope-fence { margin: 0 0 16px; }
+.scope-fence[data-rendered] > pre { display: none; }
+body .scope-fence > .scope-doc.scope-vscode[data-theme] {
+  --scope-paper: transparent;
+  --scope-font: var(--markdown-font-family, var(--vscode-font-family));
+  font-size: inherit;
+  line-height: inherit;
+}
+.scope-fence > .scope-doc article { max-width: none; padding: 0; }
+.scope-fence > .scope-doc .scope-world { margin: 0; }

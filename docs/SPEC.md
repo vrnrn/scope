@@ -44,6 +44,7 @@ Optional. If the first line is `---`, lines up to the next `---` are
 | `---`                     | rule            |
 | `\| a \| b \|` rows       | table           |
 | blank-line separated text | paragraph       |
+| `<!-- … -->` (may span lines) | comment, never rendered |
 
 Inline: `**strong**`, `*em*`, `` `code` ``, `[text](url)`, `[[ref]]`,
 `[[ref|text]]`, `[[world/ref]]` (target a specific world by id).
@@ -80,8 +81,10 @@ count as 4 spaces). Lines beginning with `//` are comments.
   and the kind is `box`.
 * `id` — `[A-Za-z_$][A-Za-z0-9_$-]*`. Unique among siblings.
 * `signature` — only meaningful after `fn`: a balanced `(...)` group plus an
-  optional `: ReturnType`. Rendered monospace.
-* `"Label"` — display text (default: the id).
+  optional `: ReturnType` (or `-> ReturnType`). Brackets in the return type are
+  balanced, so `: { ok: boolean }` and `: Map<K, V>` work; a trailing `{...}`
+  that ends the line is the attribute block. Rendered monospace.
+* `"Label"` — display text (default: the id). `\"` and `\\` escape a quote and a backslash.
 * `#tag` — style classes (§2.6).
 * `{...}` — attributes (§2.5).
 
@@ -193,9 +196,15 @@ with ←/→, flying the camera from stop to stop.
 service billing @ ./billing.scope
 ```
 
-`@ path` mounts the first world of another file as the node's children.
-Resolved by hosts that have file access (CLI build, VS Code); the
-browser library accepts a resolver callback.
+`@ path` mounts the first world of another file as the node's children
+(textual inclusion, recursively; cycles and missing files are reported). The
+mounted world's `style`/`kind` lines are hoisted to the host world, and its
+tours are hoisted with their steps prefixed by the mount node's path.
+
+Resolution lives in `@scope/core` as `expandMounts(file, host)`, where `host`
+supplies `read` and `resolve`. The CLI and VS Code use the file system; in
+browsers pass `{ mounts: { host, file } }` to `Scope.render` with prefetched
+files.
 
 ---
 

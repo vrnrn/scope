@@ -110,6 +110,12 @@ export class Space {
     return cam;
   }
 
+  /** The node the "home" view frames: the world, or its only top-level container. */
+  home(): number {
+    const top = this.world.nodes[0].children;
+    return top.length === 1 && this.layout.nodes[top[0]].container ? top[0] : 0;
+  }
+
   /** Camera that frames node `n` (in its parent's frame). */
   fitCamera(n: number, margin = 0.12): Camera {
     if (n === 0) {
@@ -121,7 +127,7 @@ export class Space {
     const L = this.layout.nodes[n];
     let z = Math.min(this.vw / (L.w * (1 + 2 * margin)), this.vh / (L.h * (1 + 2 * margin)));
     // Leaves: do not zoom so far that the label becomes absurd
-    if (!L.container) z = Math.min(z, 4.2);
+    if (!L.container) z = Math.min(z, 2.2);
     return this.reroot({ anchor: p, cx: L.x + L.w / 2, cy: L.y + L.h / 2, z });
   }
 

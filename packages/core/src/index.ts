@@ -1,10 +1,11 @@
 export * from './types.ts';
 export { parse } from './parse.ts';
 export { parseInline, inlineText } from './inline.ts';
-export { parseWorld, resolveRef, slug } from './world.ts';
+export { parseWorld, resolveRef, slug, indentOf } from './world.ts';
 export { layoutWorld, liftPair, METRICS, type NodeLayout, type WorldLayout, type Route } from './layout.ts';
 export { approxMeasure, wrap, type Measurer } from './measure.ts';
 export { KINDS, KIND_ALIASES } from './kinds.ts';
+export { expandMounts, sourceOf, type MountHost, type Expanded, type MountProblem, type MountedLine } from './mount.ts';
 
 import type { World } from './types.ts';
 

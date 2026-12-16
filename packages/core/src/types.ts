@@ -76,6 +76,8 @@ export type World = {
   nodes: ScopeNode[]; // nodes[0] is the root
   edges: Edge[];
   tours: Tour[];
+  /** kinds declared in this world with `kind name {...}` */
+  kinds: string[];
   diagnostics: Diagnostic[];
   /** Source line range (1-based, inclusive) */
   start: number;

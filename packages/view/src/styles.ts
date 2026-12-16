@@ -103,10 +103,12 @@ export const CSS = /* css */ `
 
 const done = new WeakSet<Document | ShadowRoot>();
 
-export function injectStyles(root: Document | ShadowRoot = document) {
+/** Adds Scope's stylesheet once per document or shadow root. Pass the page's CSP nonce if styles are nonce-restricted. */
+export function injectStyles(root: Document | ShadowRoot = document, nonce?: string) {
   if (done.has(root)) return;
   done.add(root);
   const s = document.createElement('style');
+  if (nonce) s.nonce = nonce;
   s.textContent = CSS;
   if (root instanceof Document) root.head.appendChild(s);
   else root.appendChild(s);

@@ -259,6 +259,7 @@ export function parseWorld(title: string, attrs: Attrs, body: SrcLine[], start: 
     nodes,
     edges,
     tours: outTours,
+    kinds: Object.keys(declaredKinds),
     diagnostics,
     start,
     end,
@@ -395,10 +396,14 @@ export function parseNodeLine(
     if (close < 0) return null;
     signature = rest.slice(0, close + 1);
     rest = rest.slice(close + 1);
-    const rt = /^\s*(:|->)\s*([^"#{@]*?)\s*(?=\s"|\s#|\s\{|\s@|$)/.exec(rest);
-    if (rt && rt[2]) {
-      signature += `: ${rt[2].trim()}`;
-      rest = rest.slice(rt[0].length);
+    const rt = /^\s*(:|->)\s*/.exec(rest);
+    if (rt) {
+      const end = returnTypeEnd(rest, rt[0].length);
+      const type = rest.slice(rt[0].length, end).trim();
+      if (type) {
+        signature += `: ${type}`;
+        rest = rest.slice(end);
+      }
     }
   }
   let label: string | null = null;
@@ -408,10 +413,10 @@ export function parseNodeLine(
   rest = rest.trim();
   while (rest) {
     if (rest.startsWith('"')) {
-      const j = rest.indexOf('"', 1);
-      if (j < 0) return null;
-      label = rest.slice(1, j);
-      rest = rest.slice(j + 1).trim();
+      const q = readQuoted(rest);
+      if (!q) return null;
+      label = q.value;
+      rest = rest.slice(q.end).trim();
     } else if (rest.startsWith('#')) {
       const t = /^#([\w$-]+)/.exec(rest);
       if (!t) return null;
@@ -432,6 +437,42 @@ export function parseNodeLine(
     }
   }
   return { kind, explicitKind, id, label, signature, tags, attrs, mount };
+}
+
+/** A double-quoted string starting at s[0]; `\\"` and `\\\\` are escapes. */
+function readQuoted(s: string): { value: string; end: number } | null {
+  let v = '';
+  for (let i = 1; i < s.length; i++) {
+    const c = s[i];
+    if (c === '\\' && (s[i + 1] === '"' || s[i + 1] === '\\')) {
+      v += s[++i];
+    } else if (c === '"') return { value: v, end: i + 1 };
+    else v += c;
+  }
+  return null;
+}
+
+/**
+ * End of a return type: brackets of every kind are balanced, so `{ a: B }` and `Map<K, V>` work;
+ * it stops at top level before ` "label"`, ` #tag`, ` {attrs}`, ` @ mount` or the end of the line.
+ */
+function returnTypeEnd(s: string, from: number): number {
+  let depth = 0;
+  for (let i = from; i < s.length; i++) {
+    const c = s[i];
+    if (depth === 0 && i > from && /\s/.test(s[i - 1]) && (c === '"' || c === '#' || c === '@' || (c === '{' && /^\{\s*[\w-]+\s*:/.test(s.slice(i)) && isAttrBlock(s, i)))) {
+      return i;
+    }
+    if ('({[<'.includes(c)) depth++;
+    else if (')}]>'.includes(c) && depth > 0 && !(c === '>' && (s[i - 1] === '=' || s[i - 1] === '-'))) depth--;
+  }
+  return s.length;
+}
+
+/** `{...}` at position i is a trailing attribute block (it closes at the end of the line). */
+function isAttrBlock(s: string, i: number): boolean {
+  const j = balanced(s, i, '{', '}');
+  return j >= 0 && s.slice(j + 1).trim() === '';
 }
 
 function balanced(s: string, at: number, open = '(', close = ')'): number {
@@ -485,10 +526,10 @@ function parseEdge(s: string, line: number, scope: number, diags: Diagnostic[]):
   let label: string | null = null;
   let attrs: Attrs = {};
   if (rest.startsWith('"')) {
-    const j = rest.indexOf('"', 1);
-    if (j > 0) {
-      label = rest.slice(1, j);
-      rest = rest.slice(j + 1).trim();
+    const q = readQuoted(rest);
+    if (q) {
+      label = q.value;
+      rest = rest.slice(q.end).trim();
     }
   } else if (rest.startsWith(':')) {
     // tolerate `a -> b: label`

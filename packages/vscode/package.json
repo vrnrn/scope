@@ -1,0 +1,159 @@
+{
+  "name": "scope-vscode",
+  "displayName": "Scope",
+  "description": "Write infinitely nested, semantically zoomable architecture diagrams as text. Live preview, click-to-source, outline, diagnostics and Markdown fences for the .scope format.",
+  "version": "0.1.0",
+  "publisher": "scope",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Visualization"
+  ],
+  "keywords": [
+    "architecture",
+    "diagram",
+    "zoom",
+    "c4",
+    "markdown"
+  ],
+  "main": "./dist/extension.cjs",
+  "activationEvents": [
+    "onWebviewPanel:scope.preview"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "scope",
+        "aliases": [
+          "Scope",
+          "scope"
+        ],
+        "extensions": [
+          ".scope"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "scope",
+        "scopeName": "text.scope",
+        "path": "./syntaxes/scope.tmLanguage.json"
+      },
+      {
+        "scopeName": "markdown.scope.codeblock",
+        "path": "./syntaxes/scope.markdown.tmLanguage.json",
+        "injectTo": [
+          "text.html.markdown"
+        ],
+        "embeddedLanguages": {
+          "meta.embedded.block.scope": "scope"
+        }
+      }
+    ],
+    "commands": [
+      {
+        "command": "scope.openPreview",
+        "title": "Open Preview",
+        "category": "Scope",
+        "icon": "$(preview)"
+      },
+      {
+        "command": "scope.openPreviewToSide",
+        "title": "Open Preview to the Side",
+        "category": "Scope",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "scope.exportHtml",
+        "title": "Export to Standalone HTML",
+        "category": "Scope"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "scope.openPreviewToSide",
+          "when": "editorLangId == scope",
+          "group": "navigation"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "scope.openPreview",
+          "when": "resourceExtname == .scope",
+          "group": "navigation"
+        },
+        {
+          "command": "scope.exportHtml",
+          "when": "resourceExtname == .scope",
+          "group": "7_modification"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "scope.openPreview",
+          "when": "editorLangId == scope"
+        },
+        {
+          "command": "scope.openPreviewToSide",
+          "when": "editorLangId == scope"
+        },
+        {
+          "command": "scope.exportHtml",
+          "when": "editorLangId == scope"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "scope.openPreviewToSide",
+        "key": "ctrl+k v",
+        "mac": "cmd+k v",
+        "when": "editorLangId == scope"
+      },
+      {
+        "command": "scope.openPreview",
+        "key": "ctrl+shift+v",
+        "mac": "cmd+shift+v",
+        "when": "editorLangId == scope"
+      }
+    ],
+    "configuration": {
+      "title": "Scope",
+      "properties": {
+        "scope.preview.followCursor": {
+          "type": "boolean",
+          "default": true,
+          "description": "Fly the preview camera to the node under the editor cursor while editing inside a world block."
+        }
+      }
+    },
+    "markdown.markdownItPlugins": true,
+    "markdown.previewScripts": [
+      "./dist/md-preview.js"
+    ],
+    "markdown.previewStyles": [
+      "./dist/preview.css"
+    ]
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository",
+    "test": "node --test 'test/**/*.test.ts'",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@scope/core": "^0.1.0",
+    "@scope/view": "^0.1.0",
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^4.1.1",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.4.1"
+  }
+}

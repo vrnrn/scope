@@ -45,6 +45,15 @@ export function parse(src: string): ScopeDoc {
       continue;
     }
 
+    // Comment: <!-- ... --> (may span lines; never rendered)
+    if (t.startsWith('<!--')) {
+      flushPara();
+      let j = i;
+      while (j < lines.length && !lines[j].includes('-->')) j++;
+      i = j + 1;
+      continue;
+    }
+
     // World block
     const wm = t.startsWith(':::') && t !== ':::' ? WORLD_OPEN.exec(t) : null;
     if (wm) {
