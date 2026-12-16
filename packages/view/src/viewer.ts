@@ -1,0 +1,710 @@
+import { layoutWorld, inlineText, type Inline, type Measurer, type World, type WorldLayout } from '@scope/core';
+import { Renderer, TextCache, type FrameResult, type FrameState } from './render.ts';
+import { Space, flightPath, scaleBetween, type Camera } from './space.ts';
+import { DARK, LIGHT, themeFromElement, type Theme } from './theme.ts';
+import { renderInline } from './inline-html.ts';
+
+export type ViewerOptions = {
+  theme?: 'light' | 'dark' | 'auto';
+  /** 'capture': wheel always zooms. 'gentle': wheel zooms only when focused or with ctrl/⌘. */
+  wheel?: 'capture' | 'gentle';
+  onSelect?: (node: number, world: World) => void;
+  controls?: boolean;
+};
+
+type Flight = {
+  t0: number;
+  dur: number;
+  at: (t: number) => { w: number; fromStart: [number, number]; toEnd: [number, number] };
+  start: Camera;
+  end: Camera;
+  /** frame units per unit of the start / end anchors */
+  ks: number;
+  ke: number;
+  done?: () => void;
+};
+
+/** One interactive zoomable world bound to a container element. */
+export class WorldViewer {
+  readonly el: HTMLElement;
+  world!: World;
+  layout!: WorldLayout;
+  space!: Space;
+  cam: Camera = { anchor: 0, cx: 0, cy: 0, z: 1 };
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private renderer!: Renderer;
+  private textCache: TextCache;
+  private theme: Theme;
+  private opts: ViewerOptions;
+  private state: FrameState = { hover: -1, selected: -1, marks: null, moving: false };
+  private frame: FrameResult | null = null;
+  private dirty = true;
+  private raf = 0;
+  private flight: Flight | null = null;
+  private vel = { x: 0, y: 0 };
+  private zoomPending = { log: 0, x: 0, y: 0 };
+  private lastMove = 0;
+  private ro: ResizeObserver;
+  private crumbs: HTMLElement;
+  private tourBar: HTMLElement;
+  private searchBox: HTMLInputElement;
+  private searchWrap: HTMLElement;
+  private hint: HTMLElement;
+  private tour: { idx: number; step: number } | null = null;
+  private tourBtn: HTMLButtonElement | null = null;
+  focused = false;
+  private disposed = false;
+  private mq: MediaQueryList | null = null;
+
+  constructor(el: HTMLElement, world: World, opts: ViewerOptions = {}) {
+    this.el = el;
+    this.opts = opts;
+    el.classList.add('scope-viewer');
+    el.tabIndex = 0;
+    el.innerHTML = '';
+    this.canvas = document.createElement('canvas');
+    this.canvas.className = 'scope-canvas';
+    el.appendChild(this.canvas);
+    this.ctx = this.canvas.getContext('2d', { alpha: false })!;
+    this.theme = this.resolveTheme();
+    this.textCache = new TextCache(this.ctx, this.theme);
+
+    this.crumbs = div('scope-crumbs');
+    this.tourBar = div('scope-tour');
+    this.searchWrap = div('scope-search');
+    this.searchBox = document.createElement('input');
+    this.searchBox.placeholder = 'Find a node…';
+    this.searchBox.spellcheck = false;
+    this.searchWrap.appendChild(this.searchBox);
+    this.hint = div('scope-hint');
+    this.hint.textContent = 'Click to explore · scroll to zoom · drag to pan';
+    el.append(this.crumbs, this.tourBar, this.searchWrap, this.hint);
+    if (opts.controls !== false) el.appendChild(this.buildControls());
+
+    this.setWorld(world, true);
+    if (this.tourBtn) this.tourBtn.style.display = world.tours.length ? '' : 'none';
+    this.ro = new ResizeObserver(() => this.resize());
+    this.ro.observe(el);
+    this.bindInput();
+    if (opts.theme === 'auto' || !opts.theme) {
+      this.mq = matchMedia('(prefers-color-scheme: dark)');
+      this.mq.addEventListener('change', this.onScheme);
+    }
+  }
+
+  private onScheme = () => {
+    this.theme = this.resolveTheme();
+    this.renderer.theme = this.theme;
+    this.textCache.setTheme(this.theme);
+    this.invalidate();
+  };
+
+  private resolveTheme(): Theme {
+    const forced = (this.el.closest('[data-theme]') as HTMLElement | null)?.dataset.theme;
+    const t = this.opts.theme && this.opts.theme !== 'auto' ? this.opts.theme : forced === 'dark' || forced === 'light' ? forced : 'auto';
+    const dark =
+      t === 'dark' ||
+      (t === 'auto' &&
+        (document.body.classList.contains('vscode-dark') ||
+          document.body.classList.contains('vscode-high-contrast') ||
+          (!document.body.classList.contains('vscode-light') && matchMedia('(prefers-color-scheme: dark)').matches)));
+    return themeFromElement(this.el, dark ? DARK : LIGHT);
+  }
+
+  setTheme(t: 'light' | 'dark' | 'auto') {
+    this.opts.theme = t;
+    this.onScheme();
+  }
+
+  measurer(): Measurer {
+    return (text, size, bold, mono) => this.textCache.width(text, size, bold, mono);
+  }
+
+  /** Replace the world (e.g. after an edit) while keeping the view on the same node where possible. */
+  setWorld(world: World, initial = false) {
+    const prevPath = !initial && this.world ? this.world.nodes[this.cam.anchor]?.path : null;
+    const prevCam = { ...this.cam };
+    this.world = world;
+    this.layout = layoutWorld(world, this.measurer());
+    const space = new Space(world, this.layout);
+    if (this.space) {
+      space.vw = this.space.vw;
+      space.vh = this.space.vh;
+    }
+    this.space = space;
+    if (this.renderer) this.renderer.setSpace(space);
+    else this.renderer = new Renderer(this.ctx, space, this.theme);
+    if (initial) {
+      this.resize();
+      this.cam = space.fitCamera(0);
+    } else {
+      const same = prevPath !== null ? world.nodes.findIndex((n) => n.path === prevPath) : -1;
+      if (same >= 0) this.cam = space.reroot({ ...prevCam, anchor: same });
+      else this.cam = space.fitCamera(0);
+    }
+    this.state.selected = -1;
+    this.state.hover = -1;
+    this.tour = null;
+    this.renderTour();
+    if (this.tourBtn) this.tourBtn.style.display = world.tours.length ? '' : 'none';
+    this.invalidate();
+  }
+
+  private resize() {
+    const r = this.el.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const w = Math.max(1, Math.round(r.width));
+    const h = Math.max(1, Math.round(r.height));
+    const fresh = this.space.vw <= 1;
+    this.canvas.width = Math.round(w * dpr);
+    this.canvas.height = Math.round(h * dpr);
+    this.canvas.style.width = `${w}px`;
+    this.canvas.style.height = `${h}px`;
+    this.space.vw = w;
+    this.space.vh = h;
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (fresh && w > 1) this.cam = this.space.fitCamera(0);
+    this.invalidate();
+  }
+
+  invalidate() {
+    this.dirty = true;
+    if (!this.raf && !this.disposed) this.raf = requestAnimationFrame(this.tick);
+  }
+
+  private tick = (now: number) => {
+    this.raf = 0;
+    let animating = false;
+
+    if (this.flight) {
+      const f = this.flight;
+      const t = Math.min(1, (now - f.t0) / f.dur);
+      const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      if (t >= 1) {
+        this.cam = this.space.reroot({ ...f.end });
+        this.flight = null;
+        f.done?.();
+      } else {
+        const p = f.at(e);
+        // place the camera relative to whichever endpoint is nearer in scale: exact at any depth
+        const nearEnd = Math.abs(Math.log(p.w / ((this.space.vw / f.end.z) * f.ke))) < Math.abs(Math.log(p.w / ((this.space.vw / f.start.z) * f.ks)));
+        const c: Camera = nearEnd
+          ? { anchor: f.end.anchor, cx: f.end.cx + p.toEnd[0] / f.ke, cy: f.end.cy + p.toEnd[1] / f.ke, z: (this.space.vw / p.w) * f.ke }
+          : { anchor: f.start.anchor, cx: f.start.cx + p.fromStart[0] / f.ks, cy: f.start.cy + p.fromStart[1] / f.ks, z: (this.space.vw / p.w) * f.ks };
+        this.cam = this.space.reroot(c);
+        animating = true;
+      }
+      this.dirty = true;
+    }
+
+    if (Math.abs(this.zoomPending.log) > 1e-4) {
+      const step = this.zoomPending.log * 0.35;
+      this.zoomPending.log -= step;
+      this.zoomAt(this.zoomPending.x, this.zoomPending.y, Math.exp(step));
+      animating = true;
+    }
+
+    if (!this.dragging && (Math.abs(this.vel.x) > 0.05 || Math.abs(this.vel.y) > 0.05)) {
+      this.panBy(this.vel.x * 16, this.vel.y * 16);
+      this.vel.x *= 0.9;
+      this.vel.y *= 0.9;
+      animating = true;
+    }
+
+    if (this.dirty) {
+      this.dirty = false;
+      this.state.moving = animating;
+      this.frame = this.renderer.draw(this.cam, this.state);
+      this.updateCrumbs();
+    }
+    if (animating) this.invalidate();
+  };
+
+  // ---------------------------------------------------------------- camera ops
+
+  zoomAt(sx: number, sy: number, factor: number) {
+    const c = this.cam;
+    const wx = c.cx + (sx - this.space.vw / 2) / c.z;
+    const wy = c.cy + (sy - this.space.vh / 2) / c.z;
+    let z = c.z * factor;
+    // limits
+    if (c.anchor === 0) {
+      const fit = this.space.fitCamera(0).z;
+      z = Math.max(z, fit * 0.3);
+    }
+    z = Math.min(z, 14);
+    c.z = z;
+    c.cx = wx - (sx - this.space.vw / 2) / z;
+    c.cy = wy - (sy - this.space.vh / 2) / z;
+    this.space.reroot(c);
+    this.invalidate();
+  }
+
+  panBy(dx: number, dy: number) {
+    this.cam.cx -= dx / this.cam.z;
+    this.cam.cy -= dy / this.cam.z;
+    this.space.reroot(this.cam);
+    this.invalidate();
+  }
+
+  /** Fly to frame a node, along the optimal zoom-pan path. */
+  flyTo(node: number, done?: () => void) {
+    const end = this.space.fitCamera(node);
+    const frame = this.space.lca(this.cam.anchor, end.anchor);
+    const a = this.space.liftCamera(this.cam, frame);
+    const b = this.space.liftCamera(end, frame);
+    const W = this.space.vw;
+    const path = flightPath([a.cx, a.cy], W / a.z, [b.cx, b.cy], W / b.z);
+    const dur = Math.max(380, Math.min(1600, Math.abs(path.S) * 420));
+    this.vel = { x: 0, y: 0 };
+    this.zoomPending.log = 0;
+    this.flight = {
+      t0: performance.now(),
+      dur,
+      at: path.at,
+      start: { ...this.cam },
+      end,
+      ks: scaleBetween(this.space, frame, this.cam.anchor),
+      ke: scaleBetween(this.space, frame, end.anchor),
+    };
+    if (done) this.flight.done = done;
+    this.invalidate();
+  }
+
+  fit() {
+    this.flyTo(0);
+  }
+
+  select(node: number) {
+    this.state.selected = node;
+    this.invalidate();
+  }
+
+  focusPath(path: string): boolean {
+    const idx = this.world.nodes.findIndex((n) => n.path === path);
+    if (idx < 0) return false;
+    this.select(idx);
+    this.flyTo(idx);
+    return true;
+  }
+
+  // ---------------------------------------------------------------- tours
+
+  startTour(i = 0) {
+    if (!this.world.tours[i]?.steps.length) return;
+    this.tour = { idx: i, step: 0 };
+    this.goStep();
+  }
+
+  stepTour(d: number) {
+    if (!this.tour) return this.startTour(0);
+    const t = this.world.tours[this.tour.idx];
+    this.tour.step = Math.max(0, Math.min(t.steps.length - 1, this.tour.step + d));
+    this.goStep();
+  }
+
+  endTour() {
+    this.tour = null;
+    this.state.selected = -1;
+    this.renderTour();
+    this.invalidate();
+  }
+
+  private goStep() {
+    if (!this.tour) return;
+    const s = this.world.tours[this.tour.idx].steps[this.tour.step];
+    this.state.selected = s.node;
+    this.flyTo(s.node);
+    this.renderTour();
+  }
+
+  private renderTour() {
+    const bar = this.tourBar;
+    bar.innerHTML = '';
+    bar.classList.toggle('on', !!this.tour);
+    if (!this.tour) return;
+    const t = this.world.tours[this.tour.idx];
+    const s = t.steps[this.tour.step];
+    const prev = btn('‹', 'Previous step (←)', () => this.stepTour(-1));
+    const next = btn('›', 'Next step (→)', () => this.stepTour(1));
+    const close = btn('×', 'End tour (Esc)', () => this.endTour());
+    const body = div('scope-tour-body');
+    const head = div('scope-tour-head');
+    head.textContent = `${t.title} · ${this.tour.step + 1}/${t.steps.length}`;
+    const cap = div('scope-tour-cap');
+    cap.appendChild(renderInline(s.caption, () => {}));
+    body.append(head, cap);
+    bar.append(prev, body, next, close);
+  }
+
+  // ---------------------------------------------------------------- breadcrumbs
+
+  private lastFocus = -1;
+  private updateCrumbs() {
+    const f = this.frame?.focus ?? 0;
+    if (f === this.lastFocus) return;
+    this.lastFocus = f;
+    const chain: number[] = [];
+    for (let n = f; n >= 0; n = this.world.nodes[n].parent) chain.unshift(n);
+    const crumb = (n: number, text: string, title?: string) => {
+      const b = document.createElement('button');
+      b.textContent = text;
+      if (title) b.title = title;
+      b.onclick = (e) => {
+        e.stopPropagation();
+        this.flyTo(n);
+      };
+      return b;
+    };
+    const items: HTMLElement[] = [];
+    // long chains collapse to: first › … › last three
+    const hidden = chain.length > 5 ? chain.splice(1, chain.length - 4) : [];
+    chain.forEach((n, i) => {
+      items.push(crumb(n, n === 0 ? this.world.title : this.world.nodes[n].label));
+      if (i === 0 && hidden.length) {
+        const names = hidden.map((h) => this.world.nodes[h].label).join(' › ');
+        items.push(crumb(hidden[hidden.length - 1], '…', names));
+      }
+    });
+    this.crumbs.replaceChildren(...items.flatMap((el, i) => (i ? [span('›', 'sep'), el] : [el])));
+  }
+
+  // ---------------------------------------------------------------- search
+
+  openSearch() {
+    this.searchWrap.classList.add('on');
+    this.searchBox.value = '';
+    this.searchBox.focus();
+  }
+
+  private runSearch(q: string): number[] {
+    q = q.trim().toLowerCase();
+    if (!q) return [];
+    const scored: [number, number][] = [];
+    for (const n of this.world.nodes) {
+      if (!n.idx) continue;
+      const label = n.label.toLowerCase();
+      const id = n.id.toLowerCase();
+      let s = -1;
+      if (label === q || id === q) s = 100;
+      else if (label.startsWith(q) || id.startsWith(q)) s = 80;
+      else if (label.includes(q) || n.path.toLowerCase().includes(q)) s = 60;
+      else if (n.noteText.toLowerCase().includes(q)) s = 30;
+      if (s >= 0) scored.push([n.idx, s - n.depth * 0.5]);
+    }
+    scored.sort((a, b) => b[1] - a[1]);
+    return scored.map((s) => s[0]);
+  }
+
+  // ---------------------------------------------------------------- input
+
+  private dragging = false;
+  private pointers = new Map<number, { x: number; y: number }>();
+  private downAt: { x: number; y: number; t: number } | null = null;
+  private pinchDist = 0;
+
+  private local(e: { clientX: number; clientY: number }) {
+    const r = this.el.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  private hit(x: number, y: number): number {
+    const vis = this.frame?.vis ?? [];
+    for (let i = vis.length - 1; i >= 0; i--) {
+      const v = vis[i];
+      if (v.alpha < 0.35) continue;
+      if (x >= v.x && x <= v.x + v.w && y >= v.y && y <= v.y + v.h) return v.node;
+    }
+    return -1;
+  }
+
+  private hitOffscreen(x: number, y: number): number {
+    for (const o of this.frame?.offscreenTargets ?? []) {
+      const w = (o as { w?: number }).w ?? 0;
+      if (x >= o.x && x <= o.x + w && y >= o.y && y <= o.y + 20) return o.node;
+    }
+    return -1;
+  }
+
+  private bindInput() {
+    const el = this.el;
+    el.addEventListener(
+      'wheel',
+      (e) => {
+        const gentle = this.opts.wheel === 'gentle';
+        if (gentle && !this.focused && !e.ctrlKey && !e.metaKey) return; // let the page scroll
+        e.preventDefault();
+        const p = this.local(e);
+        const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.space.vh : 1;
+        const dx = e.deltaX * unit;
+        const dy = e.deltaY * unit;
+        this.flight = null;
+        this.hideHint();
+        if (e.ctrlKey || e.metaKey) {
+          // trackpad pinch (or ⌘+wheel)
+          this.zoomAt(p.x, p.y, Math.exp(-dy * 0.0105));
+        } else if (e.deltaMode !== 0 || (Math.abs(dy) >= 40 && dx === 0 && Number.isInteger(dy))) {
+          // mouse wheel: smooth zoom toward the cursor
+          this.zoomPending.log += -dy * 0.0021;
+          this.zoomPending.x = p.x;
+          this.zoomPending.y = p.y;
+          this.invalidate();
+        } else if (e.shiftKey) {
+          this.panBy(-dy, -dx);
+        } else {
+          // two-finger trackpad scroll pans
+          this.panBy(-dx, -dy);
+        }
+      },
+      { passive: false },
+    );
+
+    el.addEventListener('pointerdown', (e) => {
+      if ((e.target as HTMLElement).closest('button,input,a,.scope-tour')) return;
+      el.setPointerCapture(e.pointerId);
+      const p = this.local(e);
+      this.pointers.set(e.pointerId, p);
+      this.flight = null;
+      this.vel = { x: 0, y: 0 };
+      this.dragging = true;
+      this.downAt = { ...p, t: performance.now() };
+      this.lastMove = performance.now();
+      if (this.pointers.size === 2) {
+        const [a, b] = [...this.pointers.values()];
+        this.pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+      }
+      this.setFocused(true);
+    });
+    el.addEventListener('pointermove', (e) => {
+      const p = this.local(e);
+      if (!this.dragging) {
+        const h = this.hit(p.x, p.y);
+        const off = this.hitOffscreen(p.x, p.y);
+        el.style.cursor = h >= 0 || off >= 0 ? 'pointer' : 'grab';
+        if (h !== this.state.hover) {
+          this.state.hover = h;
+          this.invalidate();
+        }
+        return;
+      }
+      const prev = this.pointers.get(e.pointerId);
+      if (!prev) return;
+      this.pointers.set(e.pointerId, p);
+      if (this.pointers.size === 2) {
+        const [a, b] = [...this.pointers.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (this.pinchDist > 0) this.zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, d / this.pinchDist);
+        this.pinchDist = d;
+        this.panBy((p.x - prev.x) / 2, (p.y - prev.y) / 2);
+        return;
+      }
+      const dx = p.x - prev.x;
+      const dy = p.y - prev.y;
+      const now = performance.now();
+      const dt = Math.max(1, now - this.lastMove);
+      this.lastMove = now;
+      this.vel = { x: (0.6 * dx) / (dt / 16) + 0.4 * this.vel.x, y: (0.6 * dy) / (dt / 16) + 0.4 * this.vel.y };
+      el.style.cursor = 'grabbing';
+      this.hideHint();
+      this.panBy(dx, dy);
+    });
+    const end = (e: PointerEvent) => {
+      const p = this.local(e);
+      this.pointers.delete(e.pointerId);
+      if (this.pointers.size > 0) return;
+      this.dragging = false;
+      el.style.cursor = 'grab';
+      if (performance.now() - this.lastMove > 60) this.vel = { x: 0, y: 0 };
+      const d = this.downAt;
+      this.downAt = null;
+      if (d && Math.hypot(p.x - d.x, p.y - d.y) < 4 && performance.now() - d.t < 500) {
+        this.vel = { x: 0, y: 0 };
+        this.onClick(p.x, p.y);
+      }
+      this.invalidate();
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    el.addEventListener('pointerleave', () => {
+      if (this.state.hover !== -1 && !this.dragging) {
+        this.state.hover = -1;
+        this.invalidate();
+      }
+    });
+    el.addEventListener('dblclick', (e) => {
+      const p = this.local(e);
+      const h = this.hit(p.x, p.y);
+      if (h < 0) this.flyTo(this.world.nodes[this.frame?.focus ?? 0].parent >= 0 ? this.world.nodes[this.frame!.focus].parent : 0);
+    });
+    el.addEventListener('keydown', (e) => this.onKey(e));
+    el.addEventListener('focus', () => this.setFocused(true));
+    el.addEventListener('blur', (e) => {
+      if (!el.contains(e.relatedTarget as Node)) this.setFocused(false);
+    });
+
+    this.searchBox.addEventListener('input', () => {
+      const hits = this.runSearch(this.searchBox.value);
+      this.state.marks = this.searchBox.value.trim() ? new Set(hits.slice(0, 200)) : null;
+      this.invalidate();
+    });
+    this.searchBox.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        const hits = this.runSearch(this.searchBox.value);
+        if (hits.length) {
+          this.select(hits[0]);
+          this.flyTo(hits[0]);
+        }
+        this.closeSearch();
+      } else if (e.key === 'Escape') this.closeSearch();
+    });
+  }
+
+  private closeSearch() {
+    this.searchWrap.classList.remove('on');
+    this.state.marks = null;
+    this.el.focus();
+    this.invalidate();
+  }
+
+  private setFocused(f: boolean) {
+    if (this.focused === f) return;
+    this.focused = f;
+    this.el.classList.toggle('focused', f);
+  }
+
+  private hideHint() {
+    this.hint.classList.add('gone');
+  }
+
+  private onClick(x: number, y: number) {
+    const off = this.hitOffscreen(x, y);
+    if (off >= 0) {
+      this.select(off);
+      this.flyTo(off);
+      return;
+    }
+    const h = this.hit(x, y);
+    if (h < 0) {
+      this.state.selected = -1;
+      this.invalidate();
+      return;
+    }
+    this.select(h);
+    this.flyTo(h);
+    this.opts.onSelect?.(h, this.world);
+    this.el.dispatchEvent(
+      new CustomEvent('scope-select', {
+        bubbles: true,
+        composed: true,
+        detail: { world: this.world.id, path: this.world.nodes[h].path, line: this.world.nodes[h].line },
+      }),
+    );
+  }
+
+  private onKey(e: KeyboardEvent) {
+    const k = e.key;
+    const step = 80;
+    if (k === '/' || (k === 'f' && (e.metaKey || e.ctrlKey))) {
+      e.preventDefault();
+      this.openSearch();
+    } else if (k === 'ArrowRight' && this.world.tours.length && !e.shiftKey) {
+      e.preventDefault();
+      this.stepTour(this.tour ? 1 : 0);
+    } else if (k === 'ArrowLeft' && this.tour && !e.shiftKey) {
+      e.preventDefault();
+      this.stepTour(-1);
+    } else if (k.startsWith('Arrow')) {
+      e.preventDefault();
+      this.panBy(k === 'ArrowLeft' ? step : k === 'ArrowRight' ? -step : 0, k === 'ArrowUp' ? step : k === 'ArrowDown' ? -step : 0);
+    } else if (k === '+' || k === '=') {
+      this.zoomPending = { log: this.zoomPending.log + 0.5, x: this.space.vw / 2, y: this.space.vh / 2 };
+      this.invalidate();
+    } else if (k === '-' || k === '_') {
+      this.zoomPending = { log: this.zoomPending.log - 0.5, x: this.space.vw / 2, y: this.space.vh / 2 };
+      this.invalidate();
+    } else if (k === '0' || k === 'Home') {
+      this.fit();
+    } else if (k === 'Escape') {
+      if (this.tour) return this.endTour();
+      const f = this.state.selected >= 0 ? this.state.selected : this.frame?.focus ?? 0;
+      const p = f > 0 ? this.world.nodes[f].parent : 0;
+      this.state.selected = p > 0 ? p : -1;
+      this.flyTo(p);
+      if (f === 0) this.el.blur();
+    } else if (k === 'Enter' && this.state.hover >= 0) {
+      this.flyTo(this.state.hover);
+    } else if (k === 't' && this.world.tours.length) {
+      this.startTour(0);
+    } else return;
+    this.hideHint();
+  }
+
+  private buildControls() {
+    const c = div('scope-controls');
+    c.append(
+      btn('−', 'Zoom out (-)', () => {
+        this.zoomPending = { log: this.zoomPending.log - 0.6, x: this.space.vw / 2, y: this.space.vh / 2 };
+        this.invalidate();
+      }),
+      btn('+', 'Zoom in (+)', () => {
+        this.zoomPending = { log: this.zoomPending.log + 0.6, x: this.space.vw / 2, y: this.space.vh / 2 };
+        this.invalidate();
+      }),
+      btn('⤢', 'Fit (0)', () => this.fit()),
+      btn('⌕', 'Find (/)', () => this.openSearch()),
+    );
+    this.tourBtn = btn('▶', 'Play tour (t)', () => this.startTour(0));
+    this.tourBtn.classList.add('scope-tour-btn');
+    c.append(this.tourBtn);
+    const full = btn('⛶', 'Fullscreen', () => {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else this.el.requestFullscreen?.();
+    });
+    c.append(full);
+    return c;
+  }
+
+  /** Text summary of what is selected, for hosts. */
+  describe(node: number): string {
+    const n = this.world.nodes[node];
+    return `${n.label} (${n.kind}) ${n.note ? '— ' + n.note.map((p: Inline[]) => inlineText(p)).join(' ') : ''}`;
+  }
+
+  /** Stats for benchmarking. */
+  stats() {
+    return { drawn: this.frame?.drawn ?? 0, edges: this.frame?.edgesDrawn ?? 0, anchor: this.world.nodes[this.cam.anchor].path, z: this.cam.z };
+  }
+
+  destroy() {
+    this.disposed = true;
+    cancelAnimationFrame(this.raf);
+    this.ro.disconnect();
+    this.mq?.removeEventListener('change', this.onScheme);
+    this.el.innerHTML = '';
+  }
+}
+
+function div(cls: string) {
+  const d = document.createElement('div');
+  d.className = cls;
+  return d;
+}
+function span(t: string, cls: string) {
+  const s = document.createElement('span');
+  s.className = cls;
+  s.textContent = t;
+  return s;
+}
+function btn(t: string, title: string, f: () => void) {
+  const b = document.createElement('button');
+  b.textContent = t;
+  b.title = title;
+  b.setAttribute('aria-label', title);
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    f();
+  });
+  return b;
+}

@@ -1,0 +1,191 @@
+---
+title: Relay — an agent platform
+description: How requests flow from a user through the gateway, the agent runtime and its tools.
+---
+
+# Relay — an agent platform
+
+Relay runs long-lived AI agents for customers. A request enters at the
+[[edge.gateway|gateway]], is planned by the [[runtime.orchestrator|orchestrator]],
+and is carried out by sandboxed [[runtime.workers|workers]] that call tools.
+Everything an agent does is written to the [[data.events|event log]].
+
+**Zoom into any box to see what is inside it.** Keep zooming — services open into
+modules, modules into files and functions, and functions reveal what they do.
+
+::: Relay platform {id: relay, height: 72}
+actor user "Customer"
+  > A developer or an end-user app calling the Relay API.
+ui console "Web console"
+  > Next.js dashboard for configuring agents and watching runs live.
+
+system edge "Edge"
+  > Everything between the internet and the platform.
+  service gateway "API Gateway"
+    > Terminates TLS, authenticates, rate-limits and routes.
+    module auth "Auth"
+      > Verifies API keys and session JWTs.
+      file jwt "jwt.ts"
+        fn verifyToken(token: string): Claims
+          > Checks the RS256 signature against the cached JWKS and rejects
+          > tokens older than `maxAge`. Never calls the network on the hot path.
+        fn refreshJwks(): Promise<void>
+          > Refetches the key set every 10 minutes and on unknown `kid`.
+        verifyToken -> refreshJwks "unknown kid"
+      file keys "apikeys.ts"
+        fn lookupKey(prefix: string): KeyRecord
+          > Hash-prefix lookup in the key cache; falls back to Postgres.
+        fn hashKey(raw: string): string
+          > Argon2id with a per-tenant pepper.
+        lookupKey -> hashKey
+    module limits "Rate limits"
+      > Token buckets per tenant and per agent.
+      fn take(tenant: string, cost: number): boolean
+        > Atomically takes `cost` tokens from Redis using a Lua script.
+      fn refill(): void
+        > Background refill tick, 50 ms.
+    module router "Router"
+      fn route(req: Request): Upstream
+        > Picks the runtime cell for the tenant by consistent hashing.
+      fn stream(res: Upstream): SSE
+        > Bridges upstream events into server-sent events for the client.
+      route -> stream
+    auth -> limits "allowed?"
+    limits -> router
+  service cdn "CDN" {shape: round}
+    > Static assets for the console.
+
+system runtime "Agent runtime"
+  > Plans work, runs agents, enforces budgets.
+  service orchestrator "Orchestrator"
+    > Turns a request into a plan and drives it to completion.
+    module planner "Planner"
+      fn plan(goal: Goal, ctx: Context): Plan
+        > Asks the model for a step list, validated against the tool schema.
+      fn replan(plan: Plan, failure: StepError): Plan
+        > Repairs the remaining steps after a failed one, at most 3 times.
+      fn estimate(plan: Plan): Budget
+        > Predicts tokens and wall time; refuses plans over the tenant budget.
+      plan -> estimate
+      replan -> estimate
+    module scheduler "Scheduler"
+      fn enqueue(step: Step): JobId
+        > Writes the step to the job queue with an idempotency key.
+      fn onResult(job: JobId, out: Output): void
+        > Advances the plan; triggers `replan` on failure.
+      onResult -> planner.replan "on failure"
+    module memory "Memory"
+      > Short- and long-term context for agents.
+      fn recall(query: string, k: number): Chunk[]
+        > Vector search over the tenant's memory, re-ranked by recency.
+      fn remember(chunk: Chunk): void
+        > Embeds and stores a new memory; deduplicates near-duplicates.
+    planner -> memory "context"
+    planner.plan -> scheduler.enqueue "steps"
+  agent workers "Worker pool"
+    > Firecracker microVMs, one per running step.
+    module sandbox "Sandbox"
+      fn boot(image: string): VM
+        > Restores a VM from a snapshot in about 120 ms.
+      fn exec(vm: VM, step: Step): Output
+        > Runs the step with CPU, memory and network policies applied.
+      fn teardown(vm: VM): void
+        > Discards the VM; nothing persists between steps.
+      boot -> exec
+      exec -> teardown
+    module tools "Tools"
+      > Everything an agent can do outside its sandbox.
+      fn browse(url: string): Page
+        > Headless Chromium behind an egress allow-list.
+      fn runCode(src: string, lang: Lang): Result
+        > Executes code in a nested sandbox with a 30 s limit.
+      fn search(q: string): Hit[]
+        > Web search through the provider with caching.
+      fn callApi(spec: ToolSpec, args: Json): Json
+        > Customer-defined HTTP tools, signed with the tenant secret.
+    sandbox.exec -> tools "tool calls"
+  service models "Model gateway"
+    > One interface over every model provider.
+    fn complete(req: Prompt): Stream
+      > Routes by model id, retries on 429 with jitter, meters tokens.
+    fn embed(texts: string[]): Vec[]
+      > Batched embedding calls, 256 per request.
+  orchestrator.planner.plan -> models.complete "LLM"
+  memory -> models.embed
+  workers -> models "LLM"
+
+system data "Data"
+  store pg "Postgres" #primary
+    > Tenants, agents, keys and plans. Primary in us-east, 2 replicas.
+    class Tenant
+      fn quota(): Budget
+        > Monthly token and compute quota.
+    class Agent
+      fn config(): AgentConfig
+        > Model, tools, memory and policy settings.
+    class Run
+      fn status(): RunStatus
+  store vectors "Vector store"
+    > pgvector with HNSW indexes, partitioned by tenant.
+  queue jobs "Job queue"
+    > NATS JetStream; at-least-once with idempotency keys.
+  queue events "Event log"
+    > Every step, tool call and token count — the source of truth for billing and replay.
+  store blobs "Blob store" {shape: cylinder}
+    > S3: VM snapshots, artifacts, browser screenshots.
+
+external providers "Model providers"
+  > Anthropic, and others via the model gateway.
+external stripe "Stripe"
+  > Usage-based billing.
+
+user -> edge.gateway "HTTPS"
+console -> edge.gateway
+console -> cdn
+gateway.router -> runtime.orchestrator "start run"
+gateway.auth.keys.lookupKey -> data.pg "keys"
+scheduler.enqueue => data.jobs
+data.jobs => workers.sandbox.boot "dequeue"
+workers.sandbox.exec ~> data.events "step events"
+scheduler.onResult ~> data.events
+models -> providers "API"
+memory.recall -> data.vectors
+memory.remember => data.vectors
+sandbox.boot -> data.blobs "snapshots"
+data.events ~> stripe "usage"
+data.events ~> gateway.router.stream "live updates"
+
+style #primary { color: emerald }
+
+tour request "Follow one request"
+  user                     A customer sends a request to the API.
+  gateway.auth.jwt.verifyToken   The token is verified locally against cached keys — no network call.
+  limits.take              The tenant's token bucket is charged.
+  router.route             The router picks the runtime cell for this tenant.
+  planner.plan             The planner asks a model for a step list…
+  planner.estimate         …and refuses it if it would exceed the tenant's budget.
+  scheduler.enqueue        Each step goes onto the job queue.
+  sandbox.boot             A worker restores a microVM from a snapshot in ~120 ms.
+  tools                    The agent uses tools: browsing, code, search, customer APIs.
+  data.events              Every step is written to the event log, which drives billing.
+:::
+
+## Why it is shaped this way
+
+- **The gateway never blocks on the network.** [[verifyToken]] uses cached keys,
+  and [[limits.take]] is a single Redis round trip.
+- **Plans are budgeted before they run.** [[planner.estimate]] rejects work that
+  would exceed the tenant's quota, so overruns cannot happen mid-run.
+- **Workers are disposable.** Every step runs in a fresh VM ([[sandbox.boot]] →
+  [[sandbox.teardown]]), so a misbehaving agent cannot leave state behind.
+- **The event log is the source of truth.** Billing, replay and the live console
+  all read from [[data.events]].
+
+Press **t** inside the diagram (or ▶) to take the guided tour, **/** to search,
+and **Esc** to step back out.
+
+| Layer    | Runs on           | Scales by          |
+|----------|-------------------|--------------------|
+| Edge     | Envoy + Node      | requests/s         |
+| Runtime  | Kubernetes        | concurrent runs    |
+| Workers  | Firecracker hosts | steps in flight    |

@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "scope-static", "runtimeExecutable": "python3", "runtimeArgs": ["-m", "http.server", "5179", "--bind", "127.0.0.1"], "port": 5179 }
+  ]
+}
