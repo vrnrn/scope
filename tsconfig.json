@@ -12,5 +12,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["packages/core/src", "packages/core/test", "packages/view/src"]
+  "include": ["packages/core/src", "packages/core/test", "packages/view/src", "packages/view/test"]
 }
