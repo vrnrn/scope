@@ -158,8 +158,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
-    "@scope/core": "^0.1.0",
-    "@scope/view": "^0.1.0",
+    "@scope/core": "0.2.0",
+    "@scope/view": "0.2.0",
     "@types/vscode": "^1.90.0",
     "@vscode/vsce": "^4.1.1",
     "vscode-oniguruma": "^2.0.1",

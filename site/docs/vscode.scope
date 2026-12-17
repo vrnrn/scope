@@ -1,0 +1,111 @@
+---
+title: VS Code
+description: The Scope extension for VS Code — a live preview that follows your cursor, click-to-source, diagnostics, outline, completion, and live diagrams in Markdown.
+order: 6
+---
+
+The extension makes `.scope` files first-class in VS Code: highlighting,
+diagnostics as you type, an outline, completion, and a live preview that keeps up
+with every keystroke.
+
+## Install
+
+```sh
+npm run build                        # at the repository root
+npm run package -w packages/vscode   # → packages/vscode/scope-vscode-0.1.0.vsix
+code --install-extension packages/vscode/scope-vscode-0.1.0.vsix
+```
+
+Or use **Extensions: Install from VSIX…** in the command palette. Then open any
+`.scope` file and press <kbd>⌘K V</kbd> (<kbd>Ctrl+K V</kbd>) for the preview.
+
+::: Editor and preview {id: loop, dir: right, height: 40}
+ui editor "Editor"
+  > Highlighting, completion, hover, go to definition, diagnostics.
+ui preview "Preview"
+  > The same viewer as every Scope page, kept in sync as you type.
+editor -> preview "every keystroke"
+editor -> preview "cursor → camera"
+preview -> editor "click → line"
+preview -> editor "Open source"
+:::
+
+## The preview
+
+| Command | Keys |
+|:---|:---|
+| Scope: Open Preview to the Side | <kbd>⌘K V</kbd> / <kbd>Ctrl+K V</kbd> |
+| Scope: Open Preview | <kbd>⇧⌘V</kbd> / <kbd>Ctrl+Shift+V</kbd> |
+| Scope: Export to Standalone HTML | |
+
+Table: Commands, also in the editor title bar and the Explorer's context menu.
+
+- The preview updates as you type, and every diagram keeps its camera across edits.
+- **Move the cursor** inside a world and the preview flies to the node you are
+  editing. Turn this off with `scope.preview.followCursor`.
+- **Click a node** in the preview to select its line in the editor. Double-click a
+  paragraph, or click a problem shown in the preview, to jump to it.
+- **Open source**: nodes with `{src: "path/to/file.ts:42"}` get an action in the
+  inspector that opens the file beside the preview at that line. Paths are relative
+  to the document, or to the mounted file the node comes from.
+- It follows your colour theme, including high contrast, unless the document sets
+  `theme:` in its front matter. Previews come back after a window reload.
+
+## Language support
+
+Diagnostics
+: Problems from the Scope parser as you type: unknown references, unclosed
+  worlds, lines that cannot be read. The same rules as `scope check`.
+
+Outline and breadcrumbs
+: Headings, worlds and the full node tree, with an icon per kind.
+
+Go to definition and hover
+: On `[[references]]`, edge endpoints and tour steps. Hover shows the node's kind,
+  label, signature and note.
+
+Completion
+: Kinds and directives at the start of a world line; node paths after an arrow,
+  in tour steps and inside `[[`; attribute keys and `status:` values inside `{ }`;
+  front matter keys and their values.
+
+Editing
+: Folding for front matter, worlds, nested nodes, code fences and sections.
+  Comment toggling, bracket and quote pairing, and `>` note continuation on Enter.
+
+## Scope in Markdown
+
+` ```scope ` fences in Markdown files are highlighted, and VS Code's built-in
+Markdown preview renders them as live, zoomable diagrams. A fence can hold a whole
+Scope document or just the lines of one world:
+
+````md README.md
+```scope
+service api "API"
+  fn handle(req: Request): Response
+  -> db "reads"
+store db "Postgres"
+```
+````
+
+## Export
+
+**Scope: Export to Standalone HTML** writes `<name>.html` next to the file, with the
+viewer and the document inlined: the same output as
+[scope build](cli.scope#scope-build).
+
+## Settings
+
+| Setting | Default | |
+|:---|:---|:---|
+| `scope.preview.followCursor` | `true` | fly the preview to the node under the cursor while editing a world |
+
+## Developing the extension
+
+```sh
+npm run build -w packages/vscode     # bundles dist/
+npm run test -w packages/vscode      # unit and grammar tests
+```
+
+Open `packages/vscode` in VS Code and press <kbd>F5</kbd> (**Run Scope Extension**)
+for an Extension Development Host with the repository's `examples/` folder open.

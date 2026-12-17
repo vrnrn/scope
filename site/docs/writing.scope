@@ -1,0 +1,364 @@
+---
+title: Writing documents
+description: Everything you can write in the prose of a .scope file — the Markdown you know, plus callouts, collapsibles, footnotes, sortable tables, embedded views and links that fly.
+order: 2
+---
+
+The prose of a `.scope` file is Markdown with a few additions for technical
+writing. If you can write a README, you can write a Scope document. This page
+shows each feature with its source; the [Syntax reference](reference.scope) lists
+them all on one screen.
+
+## Front matter
+
+The block between two `---` lines at the very top describes the page. Every key is
+optional.
+
+```scope
+---
+title: Payments platform
+description: How a payment moves from checkout to the ledger.
+author: Ada Lovelace
+date: 2026-12-01
+status: review
+tags: payments, platform
+---
+```
+
+| Key | Meaning |
+|:---|:---|
+| `title` | Page title. Shown as the heading when the page has no `#` heading of its own |
+| `description` | One sentence, shown as a lead paragraph under the title and used as the page summary |
+| `author`, `date` | The byline. `YYYY-MM-DD` dates are shown in the reader's locale |
+| `status` | A badge: `draft`, `review`, `accepted`, `deprecated`, or any word you like |
+| `tags` | Comma-separated labels, shown as chips |
+| `toc` | `false` hides the contents sidebar |
+| `theme` | `auto` (default), `light` or `dark` |
+| `order` | A number that sorts the page in a built site's navigation |
+| `nav`, `search` | `false` leaves the page out of a built site's navigation, or out of its search |
+
+Table: Front matter keys. Values may be quoted; an unquoted value ends at ` #`.
+
+When any of `title`, `description`, `author`, `date`, `status` or `tags` is set,
+the page gets a header. If the document starts with a `#` heading, that heading
+becomes the header's title.
+
+## Headings
+
+`#` to `######` start a heading. A line of text underlined with `===` or `---` is a
+level 1 or level 2 heading too. Every heading gets an id made from its text, and an
+anchor link that appears on hover. Add `{#id}` at the end to choose the id
+yourself, so links keep working when you reword the heading:
+
+```scope
+## Retry policy {#retries}
+
+Payments in flight
+------------------
+```
+
+Pages with at least three `##` or `###` headings get a contents sidebar on wide
+screens, which highlights the section being read. Set `toc: false` to hide it.
+
+## Text and links
+
+| You write | You get |
+|:---|:---|
+| `**strong**`, `*emphasis*`, `***both***` | **strong**, *emphasis*, ***both*** |
+| `` `code` `` | `code` |
+| `~~struck~~` | ~~struck~~ |
+| `==highlighted==` | ==highlighted== |
+| `[text](https://example.com "Title")` | [text](https://example.com "Title") |
+| `https://example.com`, `<https://example.com>` | a link, without brackets |
+| `[[api.auth]]`, `[[api.auth\|the auth module]]` | a link that flies a diagram to that node |
+| `\*literal\*` | \*literal\* |
+
+Table: Inline markup.
+
+End a line with two spaces or a backslash to break it without starting a new
+paragraph.\
+Links whose scheme is not `http`, `https`, `mailto` or `tel` are neutralised, so a
+document can never run script through a link.
+
+### Reference links
+
+Long or repeated addresses read better as references. Write [the C4 model][c4] in
+the text and define the address once, anywhere in the file. Definitions are never
+shown, and a reference without a definition stays plain text. `[text][]` and a
+bare `[c4]` use the text itself as the id, and images work the same way:
+`![diagram][fig1]`.
+
+```scope
+Write [the C4 model][c4] in the text.
+
+[c4]: https://c4model.com "The C4 model"
+```
+
+[c4]: https://c4model.com "The C4 model for visualising software architecture"
+
+### Footnotes
+
+A footnote reference is `[^id]`, and its text is a line that starts with
+`[^id]:`.[^numbering] Indent following lines by four spaces to continue it. Notes
+are collected in a Footnotes section at the end of the page, each with a link back
+to where it was cited. A footnote that is never cited, or defined twice, is a
+warning.
+
+```scope
+Scope never throws on bad input.[^robust]
+
+[^robust]: The parser reports problems as diagnostics with line numbers
+    and renders what it can.
+```
+
+[^numbering]: Footnotes are numbered in the order they are first referenced, so
+    moving a paragraph never leaves them out of sequence.
+
+### Links into diagrams
+
+`[[path]]` links to a node of a world: click it and the page scrolls to the world
+and the camera flies to that box. Without a world id it resolves against the
+nearest world above it (or the first world when none is above). Name the world to
+be explicit: `[[pay/gateway.auth]]`. Paths are resolved the same way as in edges;
+see [References](worlds.scope#references).
+
+## Lists
+
+Lists nest by indentation: indent at least two spaces past the parent's marker.
+`-`, `*` and `+` start bullets; `1.` and `1)` start numbered lists, which keep their
+first number.
+
+```scope
+1. Write the tree.
+   - Systems contain services.
+     - Services contain modules, files and functions.
+2. Add prose around it.
+
+- [x] Describe the system as a tree
+- [ ] Add a guided tour
+```
+
+1. Write the tree.
+   - Systems contain services.
+     - Services contain modules, files and functions.
+2. Add prose around it.
+
+- [x] Describe the system as a tree
+- [ ] Add a guided tour
+
+A plain line straight under an item continues its text. A nested list, a code
+fence, a quote or a paragraph after a blank line becomes part of the item.
+
+### Definition lists
+
+A term on its own line, then one or more lines that start with `: `:
+
+```scope
+Op log
+: The append-only record of every change. The source of truth.
+```
+
+Op log
+: The append-only record of every change. The source of truth.
+
+Snapshot
+: A compacted copy of a document at one version.
+: Written every 2,000 ops, so a reader never replays more than that.
+
+## Quotes and callouts
+
+Lines that start with `>` are a quote. Their contents are ordinary blocks, so an
+empty `>` line separates paragraphs and `>>` nests a quote.
+
+A paragraph or quote that starts with a label becomes a **callout**:
+
+Note: Background the reader may skip.
+
+Tip: A shortcut or a better way.
+
+Important: Something the reader must not miss.
+
+Warning: Consequences that are easy to overlook.
+
+Danger: Data loss, outages, security.
+
+> Decision: We store events, not state.
+>
+> Replaying the log rebuilds any view we need later, and the log is what we
+> already replicate.
+
+Labels are case-sensitive and may be bold (`**Note:**`). GitHub's `> [!NOTE]` form
+works too, with `[!CAUTION]` meaning danger, so documents move between the two
+without edits.
+
+## Collapsible sections
+
+Put detail most readers can skip between two `+++` lines. The text after the
+opening `+++` is the summary (default "Details"); inside are ordinary blocks, even
+code and embedded views. Use a longer run of `+`
+to nest one collapsible inside another.
+
+```scope
++++ Why a CRDT and not operational transforms?
+Transforms need a central server to order every pair of operations.
++++
+```
+
++++ Why a CRDT and not operational transforms?
+Transforms need a central server to order every pair of concurrent operations. A
+CRDT converges on any replica in any order, which is what lets the editor apply
+keystrokes locally before the server has seen them.
+
+- Offline editing comes for free.
+- The server still orders ops, but only to keep the log compact.
++++
+
+## Tables
+
+Pipes separate cells; the second line separates the header. Colons in it align a
+column: `:---` left, `:---:` centre, `---:` right. A `Table:` line straight after
+the table is its caption. Readers can **sort** any table with more than one row by
+clicking a header; numbers, sizes, times and percentages sort as numbers.
+
+```scope
+| Service | Requests/s | p99 |
+|:---|---:|---:|
+| Gateway | 12,400 | 38 ms |
+| Orders | 1,850 | 120 ms |
+
+Table: Peak load last quarter.
+```
+
+| Service | Owner | Requests/s | p99 latency |
+|:---|:---:|---:|---:|
+| Gateway | Platform | 12,400 | 38 ms |
+| Orders | Checkout | 1,850 | 120 ms |
+| Search | Discovery | 6,300 | 95 ms |
+| Worker | Checkout | 410 | 2,300 ms |
+
+Table: Peak load last quarter. Click a header to sort.
+
+Write `\|` for a pipe inside a cell. Wide tables scroll sideways instead of
+squeezing the page.
+
+## Code
+
+Put the language after the opening fence and, optionally, a caption after that:
+usually a file name (quote it if it has spaces). Every block has a copy button.
+
+````scope
+```ts src/orders.ts
+export async function createOrder(cart: Cart): Promise<Order> { … }
+```
+````
+
+```ts src/orders.ts
+/** Creates an order and reserves its stock. */
+export async function createOrder(cart: Cart): Promise<Order> {
+  const order = await db.orders.insert({ items: cart.items, total: 42.5 });
+  await queue.publish('order.created', { id: order.id }); // the worker picks it up
+  return order;
+}
+```
+
+Highlighting covers TypeScript and JavaScript (`ts`, `tsx`, `js`, `jsx`), `json`,
+`python`, `go`, `rust`, shell (`sh`, `bash`, `zsh`, `console`), `yaml`, `sql` and
+`scope` itself. Other languages are shown as plain text.
+A fence needs more backticks than the code inside it.
+
+## Images and figures
+
+`![alt](src "title")` is an image. A paragraph that holds only an image becomes a
+figure, captioned with the title, or the alt text when there is no title.
+
+```scope
+![Request flow through the gateway](img/flow.png "How a request reaches the API")
+```
+
+Relative paths are relative to the document; `scope build` copies images, PDFs and
+videos next to the pages. Image sources may also be `data:image/…;base64` URLs.
+
+## Embedded views
+
+A world appears where you write it. An **embedded view** shows a world again,
+somewhere else, framed on one node: a paragraph that is only `![[path]]`.
+
+```scope
+![[pay/gateway.auth|The auth module, up close]] {height: 40}
+```
+
+| Form | Shows |
+|:---|:---|
+| `![[path]]` | the nearest world above, framed on that node |
+| `![[world/path]]` | the named world, framed on that node |
+| `![[world/]]` | the whole world |
+| `\|Caption` | a caption (default: the node's label) |
+| `{height: 40}` | the height in percent of the window (default 42) |
+
+Table: Embedded view forms.
+
+Every view is live: readers can zoom out of the frame into the rest of the world,
+and editing the world updates every view of it. Here is the world from the
+[Introduction](index.scope), framed on its core module:
+
+::: Scope, end to end {id: chain, hidden: true}
+file doc "architecture.scope"
+system tools "Scope"
+  module core "Core"
+    > Parser, nested layout and mount resolver. No DOM, no dependencies.
+    fn parse(src: string): ScopeDoc
+      > Never throws. Problems become diagnostics with line numbers.
+    fn layoutWorld(world: World): WorldLayout
+      > Each container lays out its own children, bottom-up.
+    parse -> layoutWorld
+  module view "Viewer"
+    fn render(el: HTMLElement, src: string): ScopeDocumentView
+  core -> view
+doc -> tools.core.parse
+:::
+
+![[chain/tools.core|One module of a hidden world]] {height: 36}
+
+### Hidden worlds
+
+The world above is written with `{hidden: true}`: it is not drawn where it is
+written, only through its embedded views. Use it to keep one world as the single
+source for a document whose figures each show one part. A hidden world that no
+view shows is a warning.
+
+```scope
+::: Platform {id: platform, hidden: true}
+…
+:::
+
+![[platform/gateway]]
+![[platform/data|Where the data lives]]
+```
+
+## Deep links
+
+Every heading and every world has an address on the page:
+
+| Fragment | Effect |
+|:---|:---|
+| `#heading-id` | scrolls to the heading |
+| `#world` | scrolls to the world and frames all of it |
+| `#world/path` | scrolls to the world and flies the camera to the node |
+
+Table: Deep links. A heading id wins when a heading and a world share one.
+
+The viewer's **Copy link** builds such a link for whatever you are looking at. Try
+[this one](#chain/tools.core.parse), which flies the figure above to `parse`.
+
+## Comments and printing
+
+`<!-- … -->` is a comment, never rendered, and may span lines.
+
+Printing hides the viewer chrome, the contents sidebar and copy buttons, keeps
+figures, code, tables and callouts together where it can, and replaces each live
+diagram with a picture of exactly what it shows, so zoom to the part you want
+before you print.
+
+Important: A prose feature that looks unfamiliar here is described in
+[docs/SPEC.md](https://github.com/vrnrn/scope/blob/main/docs/SPEC.md), the format's
+specification.

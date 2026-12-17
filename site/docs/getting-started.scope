@@ -1,0 +1,149 @@
+---
+title: Getting started
+description: Install the tools, write a first document, preview it live and publish it, in about five minutes.
+order: 1
+---
+
+## Install
+
+Scope needs **Node.js 22 or newer**. Run the command without installing anything:
+
+```sh
+npx @vrnrn/scope --help
+```
+
+or install it once, so `scope` works everywhere:
+
+```sh
+npm install --global @vrnrn/scope
+scope --version
+```
+
+In a project, add it as a development dependency so CI uses the same version:
+
+```sh
+npm install --save-dev @vrnrn/scope
+npx scope check docs/
+```
+
++++ From source
+The library, the command and the VS Code extension live in one repository:
+
+```sh
+git clone https://github.com/vrnrn/scope
+cd scope
+npm install
+npm run build              # the viewer → dist/, then the CLI and the extension
+npm run scope -- --help    # the command, run in place
+```
++++
+
+## Write a first document
+
+`scope init` writes a starter document that uses every feature once, so you can
+learn the format by changing it:
+
+```sh
+scope init docs/architecture.scope
+scope serve docs/architecture.scope
+```
+
+`serve` opens a live preview. Every save updates the page, and each diagram keeps
+its camera where it was. Or start from nothing: a document is prose plus one or
+more worlds between `:::` fences.
+
+```scope hello.scope
+---
+title: Hello
+---
+
+# Hello
+
+The [[api]] keeps its data in [[db]].
+
+::: Hello world {id: hello}
+actor user "Visitor"
+service api "API"
+  > Answers HTTP requests.
+  fn handle(req: Request): Response
+    > Validates the request, then reads or writes the database.
+store db "Database"
+user -> api "HTTPS"
+api.handle -> db "SQL"
+:::
+```
+
+That is the whole idea. Indentation puts `handle` inside `api`. The `>` line under
+a node is its **note**, drawn small so it is legible only when you zoom in. Arrows
+connect any two nodes at any depth. `[[api]]` in the prose is a link that flies
+the diagram to that box. Here it is, rendered:
+
+::: Hello world {id: hello, height: 40}
+actor user "Visitor"
+service api "API"
+  > Answers HTTP requests.
+  fn handle(req: Request): Response
+    > Validates the request, then reads or writes the database.
+store db "Database"
+user -> api "HTTPS"
+api.handle -> db "SQL"
+:::
+
+Click [[hello/api.handle|the handler]] to see a reference fly.
+
+## Check it
+
+```sh
+scope check docs/
+```
+
+`check` prints every problem as `file:line: severity: message` and exits with 1
+when there is an error, so it belongs in CI next to your tests. A misspelled
+reference, a view of a node that does not exist or an unclosed fence are errors;
+an unused hidden world or a link to a missing page are warnings.
+
+```yaml .github/workflows/docs.yml
+- run: npx --yes @vrnrn/scope check docs/
+```
+
+## Publish it
+
+One document becomes one HTML file that opens offline in any browser. The viewer
+is inlined, so the file is all you send:
+
+```sh
+scope build docs/architecture.scope          # → docs/architecture.html
+```
+
+A folder becomes a site with navigation, search across every page and every
+diagram node, and cross-page links:
+
+```sh
+scope build docs/ -o site/
+scope serve docs/                            # the same site, live
+```
+
+Tip: This documentation is a folder of `.scope` files built with exactly that
+command. Its sources are in the repository under
+[site/docs](https://github.com/vrnrn/scope/tree/main/site/docs).
+
+## Map an existing repository
+
+You do not have to start from a blank page. `scope gen` reads a repository and
+writes a world of its packages, directories, files, classes and functions, with
+import and call edges and a link from every box to its source:
+
+```sh
+scope gen . -o docs/map.scope
+scope serve docs/map.scope
+```
+
+Write your own prose around the generated block. Re-running `gen` replaces only
+the generated part. See [scope gen](cli.scope#scope-gen) for the options.
+
+## Next steps
+
+- [ ] Read [Writing documents](writing.scope) for every prose feature.
+- [ ] Read [Worlds and diagrams](worlds.scope) to draw your own system.
+- [ ] Install the [VS Code extension](vscode.scope) for a preview that follows your cursor.
+- [ ] Add `scope check` to CI.

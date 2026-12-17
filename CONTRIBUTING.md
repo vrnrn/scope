@@ -41,7 +41,7 @@ Check light and dark, a narrow width, and the edges at a few zoom levels.
 ## Run the site
 
 ```bash
-npm run site         # preview at http://127.0.0.1:5200
+npm run site         # build, serve at http://127.0.0.1:4180, rebuild on change
 npm run site:build   # → site-dist/
 ```
 

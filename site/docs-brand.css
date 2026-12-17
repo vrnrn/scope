@@ -1,0 +1,32 @@
+/* Brand layer for the docs that `scope build` writes: the landing page's palette and type on the CLI's own layout. */
+html .scope-site {
+  --scope-bg: #e9edf5; --scope-paper: #f6f7fb; --scope-fg: #121a2e; --scope-muted: #535e78; --scope-line: rgba(30, 45, 80, 0.13);
+  --scope-accent: #5a3fd0; --scope-code: rgba(30, 45, 80, 0.055);
+  --brand-green: #0d7f61; --brand-serif: "Iowan Old Style", "Charter", "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
+}
+html { background: #f6f7fb; }
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme=light]) { background: #0f1626; }
+  html:not([data-theme=light]) .scope-site {
+    --scope-bg: #0b111e; --scope-paper: #0f1626; --scope-fg: #e6e9f2; --scope-muted: #8f9ab3; --scope-line: rgba(160, 175, 210, 0.15);
+    --scope-accent: #a48bff; --scope-code: rgba(160, 175, 210, 0.08); --brand-green: #6fe3bd;
+  }
+}
+html[data-theme=dark] { background: #0f1626; }
+html[data-theme=dark] .scope-site {
+  --scope-bg: #0b111e; --scope-paper: #0f1626; --scope-fg: #e6e9f2; --scope-muted: #8f9ab3; --scope-line: rgba(160, 175, 210, 0.15);
+  --scope-accent: #a48bff; --scope-code: rgba(160, 175, 210, 0.08); --brand-green: #6fe3bd;
+}
+
+.brand-home { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 14px; color: var(--scope-fg); text-decoration: none;
+  font: 600 18px/1 var(--brand-serif); letter-spacing: -0.01em; }
+.brand-home svg circle:nth-child(1) { stroke: var(--scope-accent); }
+.brand-home svg circle:nth-child(2) { stroke: var(--brand-green); }
+.brand-home:hover { color: var(--scope-accent); }
+.site-head { display: flex; flex-direction: column; align-items: flex-start; }
+.site-head .site-title { font-size: 13px; font-weight: 500; color: var(--scope-muted); }
+.site-bar .brand-home { margin: 0; font-size: 16px; }
+.site-bar .site-title { display: none; }
+.brand-gh { color: var(--scope-muted); text-decoration: none; }
+.brand-gh:hover { color: var(--scope-fg); }
+.scope-site h1, .scope-site h2, .scope-site h3 { font-family: var(--brand-serif); letter-spacing: -0.015em; }

@@ -1,0 +1,138 @@
+---
+title: The viewer
+description: What readers can do in a Scope diagram — zoom, fly, inspect connections, search, take tours, read the legend, share a link to a view and export it.
+order: 4
+---
+
+Every world on a page is a live viewer. It behaves the same in a built page, a
+documentation site, the VS Code preview and anywhere the library is embedded.
+
+::: Relay {id: relay, height: 60}
+actor user "Customer"
+  > A developer or an app calling the Relay API.
+system edge "Edge"
+  service gateway "API Gateway"
+    > Terminates TLS, authenticates, rate-limits and routes.
+    module auth "Auth"
+      fn verifyToken(token: string): Claims
+        > Checks the RS256 signature against the cached key set. No network call on the hot path.
+      fn lookupKey(prefix: string): KeyRecord
+        > Hash-prefix lookup in the key cache; falls back to Postgres.
+    module limits "Rate limits"
+      fn take(tenant: string, cost: number): boolean
+        > Takes tokens from a Redis bucket with one Lua script.
+    auth -> limits "allowed?"
+system runtime "Agent runtime"
+  service orchestrator "Orchestrator"
+    > Plans each request into steps.
+  service workers "Workers" {status: new}
+    > Sandboxed processes that call tools.
+  orchestrator ~> workers "steps"
+system data "Data"
+  store pg "Postgres"
+  queue events "Event log"
+    > Every action an agent takes, in order.
+external llm "Model provider"
+user -> edge.gateway "HTTPS"
+gateway -> runtime.orchestrator "plan"
+auth.lookupKey => data.pg "keys"
+workers ~> data.events "actions"
+workers -> llm "completions"
+
+tour request "Follow one request"
+  user -> edge.gateway                 The request arrives over HTTPS.
+  auth.verifyToken                     The token is checked without leaving the process.
+  gateway -> runtime.orchestrator      The orchestrator plans the request.
+  orchestrator ~> workers              Each step goes to a sandboxed worker.
+  workers ~> data.events               Everything a worker does is logged.
+:::
+
+## Moving around
+
+| Do | To |
+|:---|:---|
+| click a box | fly to it and open its inspector |
+| scroll, pinch, <kbd>+</kbd> <kbd>−</kbd> | zoom toward the pointer |
+| drag, arrow keys | pan, with inertia |
+| <kbd>Esc</kbd> | step back out one level (and close a tour or menu first) |
+| <kbd>0</kbd> or <kbd>Home</kbd>, the ⤢ button | fly home |
+| <kbd>Enter</kbd> on a hovered box | fly to it |
+| click a crumb at the top left | fly back to that ancestor |
+
+Table: Navigation.
+
+On a page, the wheel zooms only once the diagram has focus (click it first) or
+when you hold <kbd>Ctrl</kbd> or <kbd>⌘</kbd>, so the page still scrolls past it.
+Trackpad pinches always zoom. Flights follow the optimal zoom-and-pan path: they
+pull back just far enough to see both ends, then dive.
+
+## The inspector
+
+Clicking a box opens the **inspector**: its kind, label and signature, its full
+note, and every connection in and out, each one a link that flies to the other
+end. It also shows the `src` and `link` attributes. The inspector lists every
+connection, including those whose labels did not fit on the canvas, so it is the
+answer to "what talks to this?". Try it on [[relay/edge.gateway|the gateway]].
+
+## Finding a node
+
+Press <kbd>/</kbd> (or <kbd>⌘F</kbd> / <kbd>Ctrl+F</kbd> inside a diagram) to
+search a world by label, path and note. Arrow keys pick a result and
+<kbd>Enter</kbd> flies there. In a built site, the search box in the sidebar
+searches every page and every node of every world.
+
+## Tours
+
+Press <kbd>t</kbd> or ▶ to play the world's tour, then <kbd>←</kbd> <kbd>→</kbd>
+to step. Each step flies the camera and shows its caption at the bottom. Edge
+steps light up one connection with particles moving along it while the rest of the
+world recedes. <kbd>Esc</kbd> ends the tour. How to write one:
+[Tours](worlds.scope#tours).
+
+## Legend and shortcuts
+
+<kbd>l</kbd>, or **Legend** in the ⋯ menu, shows a legend built from what the world
+actually uses: its kinds, edge styles and statuses, nothing else. <kbd>?</kbd> lists
+the keyboard shortcuts.
+
+## Links, export and full screen
+
+The ⋯ menu also has:
+
+Copy link to this view
+: A URL ending in `#world/path` that opens the page, scrolls to the diagram and
+  flies to what you are looking at. Paste it in a review comment or a chat.
+
+Export view as PNG
+: Exactly what is on screen, at the screen's resolution.
+
+Full screen
+: The diagram alone, using the whole screen.
+
+Printing a page replaces each diagram with a picture of its current view.
+
+## Quiet by design
+
+The viewer works hard to keep large diagrams readable:
+
+- Text appears when it can be read. Labels, signatures and notes fade in at a
+  legible size and are not drawn before; nothing is greeked.
+- Edges follow reserved corridors and free lanes rather than crossing boxes, and
+  every segment is horizontal or vertical with rounded corners, at every depth.
+- Edges that do not touch what you are looking at, or the box under the pointer,
+  recede.
+- Labels are placed only where they fit. Pills for connections that leave the
+  screen appear only for the hovered or selected box.
+
+## Light and dark
+
+Viewers follow the page: a document's `theme:` front matter, the site's theme
+switch, or the system setting. Exported pictures use the current theme; printing
+always uses the light one.
+
+## For integrators
+
+A viewer raises a `scope-select` DOM event (it bubbles) when a box is selected,
+with `{ world, path, line }` in `detail`, and takes options for wheel behaviour,
+the home node, copy links and opening source files. See
+[Embedding](embedding.scope).

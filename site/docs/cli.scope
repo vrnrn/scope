@@ -1,0 +1,245 @@
+---
+title: Command line
+description: The scope command — init a starter document, build pages and whole sites, check in CI, serve with live reload, and generate a map of any repository.
+order: 5
+---
+
+```sh
+scope init                          # architecture.scope: a starter that shows every feature once
+scope serve architecture.scope      # live preview; every save reloads
+scope build docs/ -o site/          # a folder becomes a site with navigation and search
+scope check docs/                   # CI: exit 1 on errors
+scope gen . -o docs/map.scope       # draw this repository
+```
+
+The command is the npm package `@vrnrn/scope`: run it with `npx @vrnrn/scope`,
+install it with `npm install --global @vrnrn/scope`, or add it to a project as a
+development dependency. It needs Node.js 22 or newer. From a checkout of the
+repository, `npm run scope -- <command>` runs it in place.
+
+| Command | Does |
+|:---|:---|
+| `scope init [file.scope] [--force]` | write a starter document that teaches the format |
+| `scope build <file.scope> [-o out.html]` | one self-contained HTML page that opens offline |
+| `scope build <dir> [-o site/] [--title T]` | a static site from every `.scope` file in a folder |
+| `scope check <files or dirs…>` | print diagnostics; exit 1 on errors |
+| `scope serve <file.scope\|dir> [--port 5180] [--host 127.0.0.1] [--title T]` | live-reloading preview |
+| `scope gen <repoDir> [-o arch.scope] [options]` | a document generated from source code |
+| `scope --help`, `scope --version` | |
+
+Table: Commands.
+
+## scope init
+
+Writes a starter document (default `architecture.scope`; given a folder, the file
+goes inside it). It uses every feature once: front matter, callouts, a world four
+levels deep with function signatures and notes, every edge kind, a planned node, a
+`src` link, a tour with an edge step, an embedded view, a definition list, a task
+list and a code block. It never overwrites a file unless you pass `--force`, and
+prints what to try next.
+
+## scope build
+
+### One page
+
+```sh
+scope build docs/payments.scope -o payments.html
+```
+
+Writes one HTML file with the viewer inlined and the source embedded, so it opens
+from disk or an email attachment with no network. The title and description come
+from the front matter, or from the first `#` heading. Mounts are expanded first.
+Problems are printed but do not stop the build; use `scope check` to fail a job.
+
+### A whole site
+
+```sh
+scope build docs/ -o site/ --title "Engineering docs"
+```
+
+::: What scope build writes {id: build, height: 46}
+file src "docs/"
+  > Every `.scope` file below it, recursively. Dot-folders, node_modules and earlier output are skipped.
+  file index "index.scope"
+    > Becomes the home page. Without one, a page listing every page is generated.
+  module guides "guides/"
+    file setup "setup.scope"
+  file img "img/flow.png"
+service cli "scope build"
+system site "site/"
+  file pages "*.html"
+    > One page per document, with the sidebar, search and previous / next links.
+  file viewer "scope.js"
+    > The viewer, written once and shared by every page.
+  file nav "site.js"
+    > Navigation, search and cross-page link rewriting.
+  file search "search-index.js"
+    > Titles, headings, diagram titles and every node's label, path and note.
+  file assets "img/flow.png"
+src => cli
+cli => site.pages
+cli => site.viewer
+cli => site.nav
+cli => site.search
+src.img => site.assets "copied"
+:::
+
+Pages
+: `guides/setup.scope` becomes `site/guides/setup.html`. `index.scope` or
+  `README.scope` at the top becomes `index.html`; without one, a landing page with
+  a card per page is generated.
+
+Navigation
+: A sidebar with every page, grouped by folder. A folder's `index.scope` names
+  its group and leads it. Pages sort by front matter `order`, then by title. The
+  title is front matter `title`, else the first `#` heading, else the first world's
+  title, else the file name. On narrow screens the sidebar is a drawer.
+
+Search
+: The box at the top of the sidebar (<kbd>/</kbd> or <kbd>⌘K</kbd>) searches page
+  titles, headings, diagram titles and every node's label, path and note across
+  the site. Results open `page.html#heading` or `page.html#world/node.path`, which
+  flies the diagram to the node. The index loads on first use and works from
+  `file://` too.
+
+Cross-page links
+: `[the CLI](cli.scope#scope-build)`, `../a/b.scope` and `/a/b.scope` (the site
+  root) are rewritten to the built `.html` page. A link to a `.scope` file that does
+  not exist is a warning.
+
+Unlisted pages
+: Front matter `nav: false` builds a page, keeps it searchable and linkable, but
+  leaves it out of the sidebar, the previous / next links and the landing page.
+  `search: false` leaves a page out of search.
+
+Fragments
+: A file that another page mounts with `@ path` and that has no front matter
+  `title` is a piece of that page, not a page: it is left out of the navigation and
+  of search, and its nodes are found through the page that mounts it. Give it a
+  `title`, or `nav: true`, to make it a page.
+
+Home page
+: Without an `index.scope`, the home page is generated: the site title, counts of
+  pages, diagrams and nodes, and a card per page with its description, status and
+  path, grouped by folder.
+
+Assets
+: Images, PDFs and videos under the folder are copied, so `![](img/flow.png)`
+  keeps working.
+
+Caching
+: Pages load the shared scripts as `scope.js?v=<hash>`, so a browser or a CDN never
+  keeps a stale copy after a rebuild, and unchanged scripts stay cached.
+
+Theme
+: Follows the system. The switch at the bottom of the sidebar picks light or dark
+  for the whole site and remembers it.
+
+Tip: This site's documentation is built exactly this way, from
+[site/docs](https://github.com/vrnrn/scope/tree/main/site/docs).
+
+## scope check
+
+```sh
+scope check docs/ examples/payments.scope
+```
+
+Prints every problem as `file:line: severity: message`, including problems inside
+mounted files at their own file and line, then a summary. The exit code is 1 when
+there is any error, so it gates a pull request:
+
+```yaml .github/workflows/docs.yml
+name: docs
+on: [pull_request]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npx --yes @vrnrn/scope check docs/
+```
+
+| Severity | Examples |
+|:---|:---|
+| error | a reference to a node that does not exist, an embedded view of an unknown world, a mount cycle or a missing mounted file |
+| warning | an unclosed code fence or front matter, a hidden world no view shows, a duplicate heading id, a link to a missing page |
+
+Table: What check reports.
+
+## scope serve
+
+```sh
+scope serve docs/architecture.scope --port 5180
+scope serve docs/
+```
+
+A development server with live reload. It watches the document and every file it
+mounts; on a change it sends the new source to the page, which updates in place,
+so every diagram keeps its camera. Mount problems appear in a banner on the page
+and in the terminal. If the port is busy, the next free one is used.
+
+Given a folder, it serves the same site `scope build` writes, rendered on request.
+Adding, removing or renaming a page reloads open pages so the navigation is
+current.
+
+## scope gen
+
+```sh
+scope gen . -o docs/map.scope
+scope gen ../payments --name Payments --depth 4 -o docs/payments-map.scope
+```
+
+Reads a repository and writes an architecture document. Zoom in and the repository
+opens into packages, directories, files, classes and functions; at the bottom every
+function shows its signature and the first sentence or two of its doc comment.
+
+| Option | Default | |
+|:---|:---|:---|
+| `-o, --out <file>` | `arch.scope` | `-` writes to standard output |
+| `--name <name>` | the root manifest's name, else the folder name | the system's name and the page title |
+| `--depth <n>` | unlimited | the deepest level drawn (system = 1, packages = 2, …); edges fold up |
+| `--include-tests` | off | also draw tests and fixtures |
+| `--max-symbols <n>` | 40 | classes, functions and methods per file; exported ones are kept first |
+| `--max-edges <n>` | 1500 | import edges kept, those crossing the largest boundaries first; calls have their own budget of the same size |
+| `--no-src` | off | leave out the `src` attributes |
+
+Table: scope gen options.
+
+### What it reads
+
+Files
+: `git ls-files` (or a walk of the tree), skipping `node_modules`, `dist`,
+  `build`, `vendor`, `target`, virtual environments, tests, fixtures, declaration
+  files, generated files and minified files.
+
+Packages
+: From `package.json` workspaces, `go.mod`, `Cargo.toml`, `pyproject.toml`,
+  `setup.cfg` and `setup.py`, and Python packages with `__init__.py`. Packages that
+  look runnable become `service`s, the rest `module`s. Without manifests, top-level
+  folders are the groups.
+
+Symbols
+: TypeScript and JavaScript through the TypeScript compiler; Python, Go and Rust
+  through tree-sitter. Other languages are drawn at file level, described by their
+  header comment.
+
+Edges
+: Imports resolved to files: relative paths, `tsconfig` paths, workspace packages,
+  Python absolute and relative imports, Go module paths and Rust `crate::` paths.
+  Calls between functions of the same file, and between methods of a class.
+
+Tour
+: One stop per package, at its likely entry point.
+
+Every file, class and function gets `{src: "path/to/file.ts:42"}`, relative to the
+document, so the inspector can show it and VS Code can open it.
+
+### Keeping your prose
+
+Re-running `gen` onto an existing file replaces only the block between
+`// scope:gen:begin` and `// scope:gen:end` and the generated summary lines. Prose
+you wrote around it, and anything you add inside the world after the end marker
+(styles, extra edges, tours), is kept. Regenerate in CI and the map never goes out
+of date.

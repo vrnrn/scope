@@ -299,7 +299,10 @@ export class Renderer {
           ctx.globalAlpha = base * textA * 0.75;
           const kw = ctx.measureText(kindLabel).width;
           const kx = Math.min(x + w - pad - kw, W - 12 - kw);
-          if (kx > lx + Math.min(lw, this.text.width(n.label, cap, true, mono)) + 8) ctx.fillText(kindLabel, kx, ly + 2 * Math.min(k, 2.5));
+          // leave room for the status badge that follows the label
+          const bpx = Math.min(8 * k, 13);
+          const badgeW = status ? this.text.width(STATUS[status].text, bpx, true, false) + bpx * 1.2 + 10 : 0;
+          if (kx > lx + Math.min(lw, this.text.width(n.label, cap, true, mono)) + 8 + badgeW) ctx.fillText(kindLabel, kx, ly + 2 * Math.min(k, 2.5));
         }
         if (status && lpx > 9) {
           ctx.globalAlpha = base * textA;

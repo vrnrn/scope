@@ -53,6 +53,6 @@
     "typescript": "^6.0.3"
   },
   "devDependencies": {
-    "@scope/core": "0.1.0"
+    "@scope/core": "0.2.0"
   }
 }

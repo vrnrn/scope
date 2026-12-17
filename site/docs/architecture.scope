@@ -1,0 +1,201 @@
+---
+title: Architecture
+description: How a document with unbounded depth stays exact and fast — local frames, an anchored camera, the optimal flight path and semantic-zoom rendering.
+order: 9
+---
+
+Scope draws worlds of any depth on a plain canvas, with no WebGL and no
+dependencies. Three ideas make that work: every node lives in its parent's frame,
+the camera anchors to a node instead of the origin, and the renderer draws only what
+can be read. This page is the short version of
+[docs/ARCHITECTURE.md](https://github.com/vrnrn/scope/blob/main/docs/ARCHITECTURE.md).
+
+::: The pipeline {id: pipe, dir: right, height: 52}
+file text ".scope text"
+module core "@scope/core"
+  > DOM-free. Runs in browsers, Node and workers.
+  fn parse(src: string): ScopeDoc
+    > Front matter, prose blocks, worlds as trees with edges and tours, and diagnostics with line numbers. Never throws.
+  fn layoutWorld(world: World): WorldLayout
+    > Bottom-up: each container lays out its own children in its own frame.
+  fn expandMounts(file: string, host: MountHost): Expanded
+    > Inlines `@ path` mounts before parsing; reports cycles and missing files.
+  expandMounts -> parse
+  parse -> layoutWorld
+module view "@scope/view"
+  class Space "Space"
+    > The tree of frames: transforms, re-rooting, fitting, lowest common ancestors.
+    fn reroot(cam: Camera): Camera
+      > Moves the anchor down into a child that fills the view, or up when the anchor gets small.
+  class Renderer "Renderer"
+    > One walk and five paint passes per frame, on a 2D canvas.
+    fn draw(cam: Camera, state: FrameState): FrameResult
+  class WorldViewer "WorldViewer"
+    > Input, flights, tours, search, inspector, legend.
+    fn flyTo(node: number): void
+      > The van Wijk–Nuij optimal zoom-and-pan path.
+  WorldViewer -> Space "camera"
+  WorldViewer -> Renderer "frame"
+ui pixels "Canvas"
+text -> core.expandMounts
+core.layoutWorld => view.Space "layout"
+view.Renderer => pixels
+
+tour frame "From text to pixels"
+  text -> core.expandMounts        Mounts are inlined first, so every host sees one text.
+  core.parse                       The parser builds the tree and never throws.
+  core.layoutWorld                 Each container lays out only its own children.
+  view.WorldViewer.flyTo           Input moves an anchored camera.
+  view.Space.reroot                After every change the camera re-roots.
+  view.Renderer.draw -> pixels     The renderer draws only what can be read.
+:::
+
+## One tree, local frames
+
+A world is a tree. Every node is laid out **in its parent's interior frame**, and a
+container maps its interior into its box with a uniform scale `s` (at most 0.42) and
+an offset. Nothing has global coordinates, and that has three consequences:
+
+Layout is bottom-up and local
+: Each container lays out only its direct children, using *lifted* edges: an edge
+  `a → b` counts in the container that is their lowest common ancestor, between the
+  two children on the paths to `a` and `b`. Cost is linear in the number of nodes.
+
+Depth is unbounded
+: Scales compound (0.42ⁿ), so a function forty levels down is about 10⁻¹⁵ the size
+  of the root. No single coordinate system could hold both; local frames never have
+  to.
+
+Every level is self-similar
+: Zooming into a service looks and feels like looking at the whole system.
+
+### Placing children
+
+Each container picks one of four layouts:
+
+| Layout | How |
+|:---|:---|
+| `flow` | layered: cycles broken by depth-first search, longest-path ranks, virtual nodes for long edges, median ordering sweeps that keep the best crossing count, then x positions as an exact order-preserving least-squares problem solved with pool-adjacent-violators. Both directions are tried; the one that fits the frame best wins |
+| `grid` | declaration order; the column count fits the target aspect with a penalty for wasted area. Used when there are no internal edges, or when a flow would be a long sliver |
+| `row`, `column` | explicit |
+
+Table: Per-container layouts.
+
+## The anchored camera
+
+```ts
+type Camera = { anchor: number; cx: number; cy: number; z: number }
+```
+
+The anchor is a node. `(cx, cy)` is the point of the anchor's interior frame shown
+at the centre of the viewport, and `z` is pixels per interior unit. After every
+change the camera **re-roots**: it descends into a child container that covers the
+centre and fills at least 0.7 of the viewport, and ascends when the anchor shrinks
+below 0.45 of it. So `cx`, `cy` and `z` always stay within a few orders of magnitude
+of 1. Transforms are composed in float64 outward from the anchor and downward from
+there, and only final screen coordinates reach the canvas, which avoids the float32
+jitter of canvas transforms entirely.
+
+The world below is thirty levels deep. Take its tour (press **t**): the last flight
+lands on a box about 10⁻¹² the size of the first, exactly.
+
+::: Thirty levels {id: deep, height: 48}
+module l1 "Level 1"
+  > You are one level down. The camera is anchored here.
+  module l2 "Level 2"
+    module l3 "Level 3"
+      module l4 "Level 4"
+        module l5 "Level 5"
+          module l6 "Level 6"
+            module l7 "Level 7"
+              module l8 "Level 8"
+                module l9 "Level 9"
+                  module l10 "Level 10"
+                    > Ten levels down: about 10⁻⁴ of the root’s size.
+                    module l11 "Level 11"
+                      module l12 "Level 12"
+                        module l13 "Level 13"
+                          module l14 "Level 14"
+                            module l15 "Level 15"
+                              module l16 "Level 16"
+                                module l17 "Level 17"
+                                  module l18 "Level 18"
+                                    module l19 "Level 19"
+                                      module l20 "Level 20"
+                                        > Twenty levels down. Still exact.
+                                        module l21 "Level 21"
+                                          module l22 "Level 22"
+                                            module l23 "Level 23"
+                                              module l24 "Level 24"
+                                                module l25 "Level 25"
+                                                  module l26 "Level 26"
+                                                    module l27 "Level 27"
+                                                      module l28 "Level 28"
+                                                        module l29 "Level 29"
+                                                          fn bottom(): Proof
+                                                            > Thirty levels down, about 10⁻¹² of the root. Every line here is drawn from float64 numbers that never left a comfortable range.
+
+tour down "All the way down"
+  l1                        The top. Watch the zoom: each level is at most 0.42 of its parent.
+  l1.l2.l3.l4.l5.l6.l7.l8.l9.l10         Ten levels down.
+  l1.l2.l3.l4.l5.l6.l7.l8.l9.l10.l11.l12.l13.l14.l15.l16.l17.l18.l19.l20         Twenty.
+  l1.l2.l3.l4.l5.l6.l7.l8.l9.l10.l11.l12.l13.l14.l15.l16.l17.l18.l19.l20.l21.l22.l23.l24.l25.l26.l27.l28.l29.bottom    Thirty. Zoom out with Esc, one level at a time.
+:::
+
+### Flights
+
+Flying from one view to another follows the van Wijk–Nuij optimal zoom-and-pan
+path: pull back just far enough to see both ends, travel, dive. It is written so
+that nothing cancels at extreme ratios:
+
+```
+u(s) − u0 = w0/ρ² · sinh(ρs) / cosh(ρs + r0)
+u1 − u(s) = w0·cosh r0/ρ² · sinh(ρ(S − s)) / (cosh(ρS + r0)·cosh(ρs + r0))
+w(s)      = w0·cosh r0 / cosh(ρs + r0),   r = −asinh(b)
+```
+
+Each frame places the camera relative to whichever endpoint is nearer in scale, in
+that endpoint's own frame, so a flight from the root to a node 10⁻¹⁵ smaller lands
+exactly.
+
+## Semantic zoom
+
+Each frame is one walk and five paint passes.
+
+1. **Collect.** A pre-order walk from the root, culling by viewport and size. For a
+   container whose children's labels would be `px` pixels tall: below 0.9 px the
+   interior is not visited; children are silhouettes until legible; labels fade in
+   over 4.5–7 px and notes over 4.6–6.8 px. Nothing is greeked: what you cannot read
+   yet is not on screen as noise. Off-screen siblings are recorded, not descended,
+   so edges can attach to them.
+2. **Containers**, back to front.
+3. **Edges**, above container fills and below leaf boxes. Each edge folds to the
+   deepest *legible* ancestor of both ends, and parallel edges merge into one stroke
+   with a count. Siblings use the layout's own route. Other edges follow the
+   corridor the layout reserved between the two children of their lowest common
+   ancestor, then, inside each container, step into the margin, run along the
+   nearest free lane between rows or columns, and drop into the child that holds the
+   endpoint, level by level. Every segment is horizontal or vertical with rounded
+   corners. Edges touching the hovered or selected node are highlighted; the rest
+   recede.
+4. **Leaves**, over the edges.
+5. **Labels and pointers.** Edge labels are placed greedily, highlighted ones
+   first, against a grid of every box and every placed label. A label that fits
+   nowhere is skipped; the inspector lists every connection.
+
+Text widths are measured once per string at 100 px on a private canvas, cached,
+and scaled linearly.
+
+## Budgets
+
+| Measure | Value |
+|:---|---:|
+| 13,333 nodes and 3,852 edges: parse | ~55 ms |
+| the same: layout and mounts | ~126 ms |
+| the same: frame time at any zoom | ~1.1 ms average, ~2 ms worst |
+| deepest tested | 41 levels, scale 8.5 × 10⁻¹⁶ |
+
+Table: Measured with poc/bench.html in the repository (run `bench()` in the console).
+
+Note: Layout is deterministic: the same text always produces the same picture, so
+a diff of the text is a diff of the diagram.

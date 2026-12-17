@@ -1,0 +1,14 @@
+/*
+  Content-Security-Policy: {{CSP}}
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), interest-cohort=()
+
+/lib/*
+  Cache-Control: public, max-age=3600
+
+/docs/_/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/worlds/*
+  Cache-Control: public, max-age=3600

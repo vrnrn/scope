@@ -1,0 +1,92 @@
+---
+title: Introduction
+description: Scope is a plain-text document format whose diagrams you can zoom into without limit. This is its documentation, written in Scope.
+order: 0
+toc: false
+---
+
+A `.scope` file reads like a clean Markdown note. Its diagrams, called **worlds**,
+are outlines: indentation is containment, so a system holds services, a service
+holds modules, a module holds functions, and a function holds a note about what it
+does. You write the tree once. The zoom level decides what is on screen.
+
+::: Scope, end to end {id: tour, height: 60}
+actor author "You"
+  > Write `.scope` files in any editor. VS Code adds a live preview.
+file doc "architecture.scope"
+  > Plain text: prose, worlds, tours. Diffs and reviews like code.
+
+system tools "Scope"
+  > One parser and one renderer, used by every host.
+  module core "Core"
+    > Parser, nested layout and mount resolver. No DOM, no dependencies.
+    fn parse(src: string): ScopeDoc
+      > Prose blocks, worlds, edges, tours and diagnostics with line numbers. Never throws.
+    fn layoutWorld(world: World): WorldLayout
+      > Lays out every container in its own frame, bottom-up.
+    parse -> layoutWorld
+  module view "Viewer"
+    > Canvas renderer with semantic zoom, the document renderer and `<scope-view>`.
+    fn render(el: HTMLElement, src: string): ScopeDocumentView
+      > Draws the document and one live viewer per world.
+  service cli "scope CLI"
+    > init, build, check, serve, gen.
+  ui vscode "VS Code extension"
+    > Highlighting, diagnostics, outline, completion, preview, click-to-source.
+  core -> view
+  cli -> core
+  vscode -> view
+
+file page "Self-contained HTML" {shape: note}
+  > Opens offline in any browser. The viewer is inlined.
+system site "Documentation site"
+  > Navigation, search across pages and diagram nodes, deep links. This site.
+external repo "Your repository"
+  > TypeScript, JavaScript, Python, Go, Rust.
+
+author -> doc "writes"
+doc -> tools.core "parse"
+cli => page "scope build file"
+cli => site "scope build dir"
+repo => cli "scope gen"
+:::
+
+**Try it:** click a box to fly into it and see its connections. Scroll or pinch to
+zoom (click the diagram first, so the page keeps scrolling otherwise). Press
+<kbd>/</kbd> to find a node, <kbd>Esc</kbd> to step back out, <kbd>0</kbd> to go home.
+
+## Where to go next
+
+| If you want to | Read |
+|:---|:---|
+| install the tools and write a first document | [Getting started](getting-started.scope) |
+| write prose: lists, tables, callouts, code, footnotes | [Writing documents](writing.scope) |
+| draw worlds: nodes, notes, edges, statuses, tours | [Worlds and diagrams](worlds.scope) |
+| know what readers can do in a diagram | [The viewer](viewer.scope) |
+| build pages and sites, check in CI, map a repository | [Command line](cli.scope) |
+| edit with a live preview | [VS Code](vscode.scope) |
+| put Scope in your own app or site | [Embedding](embedding.scope) |
+| let a coding agent keep the docs current | [Agent skill](agents.scope) |
+| know how infinite depth stays exact and fast | [Architecture](architecture.scope) |
+| look up a piece of syntax | [Syntax reference](reference.scope) |
+
+## What makes it different
+
+Edges fold
+: Connect any two boxes, at any depth. While an end is too small to see, the edge
+  attaches to its nearest visible ancestor, and parallel edges merge into one with a
+  count. Zoom in and they come apart again.
+
+Detail appears when it can be read
+: Labels, signatures and notes fade in as they reach a legible size. Before that
+  they are not drawn at all, so the overview stays quiet.
+
+One world, many figures
+: `![[tour/tools.core]]` puts a live window on one part of a world next to the
+  paragraph that talks about it. Edit the world and every figure follows.
+
+It is a document, not a drawing
+: Text diffs, reviews in pull requests, and `scope check` fails CI when a reference
+  breaks. `scope gen` draws a repository, and re-running it keeps your prose.
+
+![[tour/tools|The Scope toolchain, framed by an embedded view]] {height: 38}

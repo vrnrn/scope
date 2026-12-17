@@ -2,6 +2,16 @@
   "name": "scope-monorepo",
   "private": true,
   "type": "module",
+  "description": "Scope: architecture documents you can zoom into. A plain-text format whose diagrams have unbounded depth.",
+  "license": "MIT",
+  "homepage": "https://scope.vrnrn.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vrnrn/scope.git"
+  },
+  "bugs": {
+    "url": "https://github.com/vrnrn/scope/issues"
+  },
   "workspaces": [
     "packages/*"
   ],
@@ -9,7 +19,10 @@
     "build": "node scripts/build.mjs",
     "test": "node --test 'packages/*/test/**/*.test.ts'",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc --noEmit -p packages/cli/tsconfig.json && tsc --noEmit -p packages/vscode/tsconfig.json",
-    "scope": "node packages/cli/dist/scope.mjs"
+    "scope": "node packages/cli/dist/scope.mjs",
+    "site": "node site/serve.mjs",
+    "site:build": "npm run build && node scripts/build-site.mjs",
+    "test:site": "node --test site/tests/*.test.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

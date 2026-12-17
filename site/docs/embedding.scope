@@ -1,0 +1,186 @@
+---
+title: Embedding
+description: Put Scope documents and diagrams in your own pages and tools — the <scope-view> element, Scope.render, WorldViewer, options, events and Content Security Policy.
+order: 7
+---
+
+The library is one script, `dist/scope.iife.js` after `npm run build`, with no
+dependencies. It defines `window.Scope` and registers the `<scope-view>` element.
+An ES module build, `dist/scope.mjs`, exports the same API, and
+`dist/scope-core.mjs` is the parser and layout alone, without the DOM.
+
+## The element
+
+```html index.html
+<script src="scope.iife.js"></script>
+
+<!-- a whole document, fetched -->
+<scope-view src="architecture.scope"></scope-view>
+
+<!-- one world, full-bleed, framed on a node -->
+<scope-view src="architecture.scope" world="pay" focus="gateway.auth" style="height: 480px"></scope-view>
+
+<!-- inline source -->
+<scope-view world="hello">
+  <script type="text/scope">
+    ::: Hello {id: hello}
+    service api "API"
+    store db "Database"
+    api -> db
+    :::
+  </script>
+</scope-view>
+```
+
+| Attribute | Meaning |
+|:---|:---|
+| `src` | URL of a `.scope` file to fetch |
+| `world` | render only this world (by id), full-bleed, with no prose |
+| `focus` | with `world`: the dotted path of the node the home view frames |
+| `theme` | `auto` (default), `light` or `dark` |
+
+Table: `<scope-view>` attributes. Changing one re-renders.
+
+The element renders into a shadow root, so page styles do not leak in. Set its
+`source` property to replace the text and keep the cameras. Inline source is
+dedented, so indent it with the surrounding HTML.
+
+## Scope.render
+
+```js
+const view = Scope.render(document.getElementById('doc'), source, {
+  theme: 'auto',
+  resolveHref: (href) => href.replace(/\.scope$/, '.html'),
+});
+
+view.update(newSource);                  // re-render; every diagram keeps its camera
+view.navigate('pay/gateway.auth');       // a heading id, a world id, or world/path
+view.followRef('pay', 'gateway.auth');   // scroll to a world and fly to a node
+view.refreshTheme();                     // after changing data-theme or CSS variables
+view.destroy();
+```
+
+`Scope.render(el, source, options)` draws a whole document, prose and worlds, into
+an element and returns a `ScopeDocumentView`.
+
+| Option | Default | |
+|:---|:---|:---|
+| `theme` | `'auto'` | `'light'`, `'dark'`, or follow `data-theme` and the system |
+| `wheel` | `'gentle'` | `'capture'`: the wheel always zooms; `'gentle'`: only with focus or <kbd>Ctrl</kbd>/<kbd>⌘</kbd> |
+| `controls` | `true` | show the zoom, fit, search, tour and menu buttons |
+| `deepLinks` | `true` | follow `#heading` and `#world/path` on load and on `hashchange` |
+| `toc` | `true` | `false` never shows the contents sidebar |
+| `linkFor` | this page's URL with `#world/path` | builds the URL for **Copy link**; `null` hides it |
+| `resolveHref` | | rewrites link `href`s and image `src`s |
+| `openSource` | | called with a node's `src`; enables **Open source** in the inspector |
+| `onSelect` | | called with the node index and the world when a box is selected |
+| `onBlockClick` | | called with a source line when a block is double-clicked |
+| `mounts` | | `{ host, file }` to resolve `@ path` mounts; see below |
+| `styleNonce` | | a CSP nonce for the injected stylesheet |
+| `className` | | an extra class on the root |
+
+Table: Scope.render options.
+
+## One world: WorldViewer
+
+For a diagram without prose, parse the document and give one world to a viewer:
+
+```js
+const doc = Scope.parse(source);
+Scope.injectStyles(document);
+const viewer = new Scope.WorldViewer(el, doc.worlds[0], { theme: 'auto', wheel: 'gentle', home: 'collab.sync' });
+
+viewer.focusPath('collab.sync.merge');   // select and fly to a node
+viewer.flyTo(index, () => {});            // fly to a node by index, then call back
+viewer.startTour(0);                      // also stepTour(±1), endTour()
+viewer.setWorld(Scope.parse(edited).worlds[0]);  // keeps the camera where it can
+viewer.setTheme('auto');
+viewer.snapshot('light');                 // a PNG data URL of the current view
+```
+
+The hero on [the home page](/) is exactly this: a `WorldViewer` on a purpose-written
+world, with a small script that dives through it until the reader takes over. Its
+source is [site/worlds/hero.scope](https://github.com/vrnrn/scope/blob/main/site/worlds/hero.scope).
+
+## Events
+
+Selecting a box dispatches a `scope-select` event that bubbles out of shadow roots:
+
+```js
+document.addEventListener('scope-select', (e) => {
+  const { world, path, line } = e.detail;   // line: where the node is written
+});
+```
+
+## Parsing without a page
+
+`Scope.parse(source)` returns the document model: front matter in `meta`, prose
+`blocks`, `worlds` with their `nodes`, `edges` and `tours`, and `diagnostics` with
+line numbers. It never throws. `dist/scope-core.mjs` exports `parse` and
+`layoutWorld` for Node and workers, with no DOM.
+
+```js check.mjs
+import { parse } from './dist/scope-core.mjs';
+const doc = parse(source);
+for (const d of [...doc.diagnostics, ...doc.worlds.flatMap((w) => w.diagnostics)])
+  console.log(`${d.line}: ${d.severity}: ${d.message}`);
+```
+
+## Mounts in the browser
+
+`@ path` mounts need the mounted files. Fetch them first, then pass a host whose
+`read` is synchronous:
+
+```js
+const files = { 'platform.scope': platformSrc, 'billing.scope': billingSrc };
+Scope.render(el, files['platform.scope'], {
+  mounts: {
+    file: 'platform.scope',
+    host: {
+      read: (f) => files[f] ?? null,
+      resolve: (from, ref) => new URL(ref, 'file:///' + from).pathname.slice(1),
+    },
+  },
+});
+```
+
+## Content Security Policy
+
+Scope never evaluates code and never writes source text as HTML. It needs only
+two things from a policy:
+
+- **One stylesheet.** The viewer adds a `<style>` element once per document or
+  shadow root. Allow it with a nonce (`styleNonce`, or
+  `Scope.injectStyles(root, nonce)`), or with its hash: `Scope.CSS` is the exact
+  text, so `sha256` of it is the hash to list in `style-src`.
+- **Images from `data:` and `blob:`** for printing and PNG export.
+
+This site runs under `script-src 'self'` with no inline script at all, and a
+`style-src` that lists only `'self'` and the hashes of the viewer's stylesheets.
+Its build computes the hashes from the library it ships, so they never go stale.
+
+```js
+import { createHash } from 'node:crypto';
+const hash = createHash('sha256').update(Scope.CSS).digest('base64');
+// style-src 'self' 'sha256-<hash>'
+```
+
+## Theming
+
+Viewers read CSS custom properties from their element, so a page can match its own
+palette:
+
+```css
+.my-diagram {
+  --scope-bg: #0f1626;      /* canvas */
+  --scope-fg: #e6e9f2;      /* text */
+  --scope-muted: #8f9ab3;
+  --scope-accent: #6fe3bd;  /* focus and highlights */
+  --scope-edge: #56607a;
+  --scope-font: system-ui;
+  --scope-mono: ui-monospace;
+}
+```
+
+`data-theme="light"` or `"dark"` on any ancestor forces a theme for `'auto'`
+viewers; call `refreshTheme()` or `setTheme('auto')` after changing it.

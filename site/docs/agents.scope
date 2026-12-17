@@ -1,0 +1,91 @@
+---
+title: Agent skill
+description: A skill that teaches coding agents to write, check and maintain Scope documents next to the code they change.
+order: 8
+---
+
+Documentation goes stale because updating it is a separate chore. Coding agents
+already read and change the code, so they are well placed to keep its architecture
+document current too, if they know the format. The **Scope skill** teaches them.
+
+It lives in the repository at
+[skills/scope](https://github.com/vrnrn/scope/tree/main/skills/scope): a short
+`SKILL.md` with the workflow and the rules, and three references the agent opens
+when it needs them.
+
+| File | What the agent finds there |
+|:---|:---|
+| [SKILL.md](https://github.com/vrnrn/scope/blob/main/skills/scope/SKILL.md) | when to use Scope, how to get the CLI, the workflow, the rules that keep documents good |
+| [references/format.md](https://github.com/vrnrn/scope/blob/main/skills/scope/references/format.md) | the complete syntax, compactly |
+| [references/recipes.md](https://github.com/vrnrn/scope/blob/main/skills/scope/references/recipes.md) | starting points: a service map, a request tour, a data model, a codebase map, a design doc, an ADR, a docs site |
+| [references/cli.md](https://github.com/vrnrn/scope/blob/main/skills/scope/references/cli.md) | every command and flag, typical sessions, CI |
+
+Table: What the skill contains.
+
+## Install it
+
+Skills are folders. Copy this one where your agent looks for skills. For Claude
+Code, that is `.claude/skills/` in a project, or `~/.claude/skills/` for every
+project:
+
+```sh
+git clone --depth 1 https://github.com/vrnrn/scope /tmp/scope
+mkdir -p .claude/skills
+cp -r /tmp/scope/skills/scope .claude/skills/
+```
+
+Agents without skill folders can be pointed at `SKILL.md` from their instructions
+file (for example `AGENTS.md`): "When documenting architecture, follow
+skills/scope/SKILL.md."
+
+## What it does
+
+The skill triggers when someone asks for an architecture overview, a system or
+service diagram, a design doc, an RFC or an ADR, help onboarding onto a codebase,
+or anything about `.scope` files. It works in five steps:
+
+::: The skill's workflow {id: flow, dir: right, height: 40}
+module map "1 Map"
+  > `scope gen . -o docs/map.scope` draws the repository: packages, files, functions, imports, calls, `src` links.
+module curate "2 Curate"
+  > A hand-written world of the 5–9 parts that matter, with the rest nested inside.
+module write "3 Write"
+  > Sections of prose that link to boxes and show embedded views of the part they discuss.
+module check "4 Check"
+  > `scope check docs/` until it reports 0 errors.
+module publish "5 Publish"
+  > `scope serve` while writing; `scope build` for a site or a single page.
+map -> curate
+curate -> write
+write -> check
+check -> publish
+check -> write "fix"
+
+tour work "How the agent works"
+  map               Start from a generated map instead of a blank page.
+  curate            Generated maps are complete, not readable. Curate the top level by hand.
+  write             Explain the system in sections. Show, do not redraw: embedded views of one world.
+  check -> write    Fix every error, and every warning that has no reason to stay.
+  publish           Hand back a page that opens in any browser, or a site.
+:::
+
+## The rules it follows
+
+The skill's rules are the same advice we would give a person:
+
+1. **One world, many views.** Describe the system once; every other figure is an
+   embedded view of it, so the pictures cannot disagree.
+2. **Detail goes in notes.** Labels stay short nouns. What a part does and why goes
+   in the `>` note, readable when the reader zooms in.
+3. **Edges at the right level.** Connect the most specific nodes, label them with
+   what flows, and let the viewer fold them. Never draw the same edge twice at two
+   levels.
+4. **Say what is real.** `status` for proposals and migrations, `src` for code.
+5. **Tours follow a request**, four to eight steps, edge steps for hand-offs.
+6. **Keep ids stable.** Rename labels, not ids, so links and views keep working.
+7. **Front matter on every page.**
+8. **`scope check` says 0 errors** before the work is handed back.
+
+Tip: Ask your agent to run `scope gen` in CI and to update the hand-written world
+in the same pull request as the code change. Reviewers then see the architecture
+change next to the diff that caused it.

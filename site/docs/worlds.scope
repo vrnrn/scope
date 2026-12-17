@@ -1,0 +1,281 @@
+---
+title: Worlds and diagrams
+description: How to draw a world — nodes and kinds, notes that appear as you zoom, edges at any depth, references, attributes, statuses, styles, tours and mounts.
+order: 3
+---
+
+A **world** is a diagram written as an outline. It opens with a line that starts
+with `:::` and a title, and closes with a line that is exactly `:::`.
+
+```scope
+::: Payments platform {id: pay, dir: right, height: 70}
+…
+:::
+```
+
+| World attribute | Meaning |
+|:---|:---|
+| `id` | the name used in links and views (default: the title, slugged) |
+| `dir` | `down` or `right`: the flow direction of the top level |
+| `height` | the height on the page, in percent of the window (default 62) |
+| `hidden` | `true`: drawn only through its [embedded views](writing.scope#embedded-views) |
+
+Table: World attributes.
+
+Inside a world, **indentation is containment**: whatever is indented under a node
+lives inside it. Use any consistent indent; a tab counts as four spaces. Lines
+that start with `//` are comments.
+
+## Nodes
+
+Each line is a node:
+
+```scope
+[kind] id [signature] ["Label"] [#tag …] [{attr: value, …}]
+```
+
+- **kind** sets the colour and shape. Optional: if the first word is not a known
+  kind, it is the id and the kind is `box`.
+- **id** names the node among its siblings: letters, digits, `_`, `$` and `-`.
+- **signature** only follows `fn`: a balanced `( … )` and an optional `: Type` or
+  `-> Type`. Generics and object types work: `: Map<K, V>`, `: { ok: boolean }`.
+- **"Label"** is the text drawn (default: the id).
+- **#tags** pick up [styles](#styles-and-kinds); **{attributes}** set anything else.
+
+### Built-in kinds
+
+::: Kinds {id: kinds, height: 46}
+system system "system"
+  > A whole system.
+service service "service"
+  > A deployable process. Also `svc`, `server`.
+agent agent "agent"
+  > An autonomous worker.
+module module "module"
+  > A code module or package. Also `mod`, `package`, `pkg`.
+file file "file"
+class class "class"
+  > Also `type`, `struct`.
+fn fn(x: In): Out
+  > A function. Also `function`, `method`, `func`.
+store store "store"
+  > Persistence. Also `db`, `database`.
+queue queue "queue"
+  > Messaging. Also `topic`, `stream`.
+actor actor "actor"
+  > A person or a client. Also `person`.
+external external "external"
+  > A third party. Also `ext`.
+ui ui "ui"
+  > A user interface. Also `app`, `client`.
+group group "group"
+  > A soft region with no border.
+box box "box"
+:::
+
+Need another? Declare it: `kind lambda { color: orange, shape: hex }` (see
+[Styles and kinds](#styles-and-kinds)).
+
+## Notes
+
+Lines that start with `>` directly under a node are its **note**. Inline markup
+works in notes, consecutive lines join, and an empty `>` starts a new paragraph.
+
+```scope
+fn verifyToken(jwt: string): Claims
+  > Validates the RS256 signature against the cached key set.
+  > Rejects tokens older than `maxAge`.
+```
+
+A note is drawn at a fraction of its node's label size, so it is invisible at the
+overview and becomes legible as you approach. **The zoom level is the level of
+detail.** Write notes for the reader who has zoomed in that far: what this part
+does, why, and what to watch out for.
+
+## Edges
+
+```scope
+a -> b "label"      // a call
+a ~> b "label"      // an event, asynchronous (dashed)
+a => b "label"      // data flow (heavy)
+a -- b "label"      // an association, no arrowhead
+a <-> b "label"     // both ways
+a -> b -> c         // a chain
+```
+
+Edges can connect any two nodes in the world, at any depth, and can be written at
+any depth. Under a node, an edge may leave out its source: `-> billing.charge`
+means "from the node I am under". Edge attributes go at the end:
+`a -> b "retry" {style: dotted, color: red, weight: 2}`.
+
+::: Folding {id: fold, height: 48}
+service api "API"
+  module orders "Orders"
+    fn create(c: Cart): Order
+    fn cancel(id: Id): void
+  module users "Users"
+    fn signup(e: Email): User
+store db "Database"
+  > Postgres, one primary and two replicas.
+  file orders_t "orders table"
+  file users_t "users table"
+queue bus "Events"
+api.orders.create => db.orders_t "INSERT"
+api.orders.cancel => db.orders_t "UPDATE"
+api.users.signup => db.users_t "INSERT"
+api.orders.create ~> bus "order.created"
+api.users.signup ~> bus "user.created"
+:::
+
+### Folding
+
+While an end of an edge is too small to see, the edge attaches to its nearest
+visible ancestor, and parallel edges between the same two boxes merge into one
+with a count. Above, three writes leave the [[fold/api]] for the
+[[fold/db|database]], but at the overview there is a single bundle. Zoom into the
+API and the bundle comes apart into the functions that write.
+
+Edges between containers follow corridors the layout reserves for them and run in
+free lanes between boxes, so they bundle instead of cutting across unrelated boxes.
+Labels are placed only where they fit; a label that fits nowhere is left out, and
+the [inspector](viewer.scope#the-inspector) still lists every connection. Edges
+that have nothing to do with what you are looking at recede.
+
+## References
+
+Edges, tour steps, `[[links]]` and views name nodes by dotted path: `api.orders.create`.
+A path is resolved like a name in a nested scope:
+
+1. The first segment is looked up among the children of the current node, then
+   its parent's children, and so on up to the world.
+2. Failing that, any node in the world with that id matches, if exactly one does.
+3. Each further segment is looked up inside the previous match, falling back to a
+   unique descendant with that id.
+
+So `orders.create` usually works where `api.orders.create` would, and a short name
+is fine when it is unique. A reference that resolves to nothing is an error with
+its line number; `scope check` reports it.
+
+## Attributes
+
+| Attribute | Values |
+|:---|:---|
+| `color` | a named hue (`blue`, `teal`, `emerald`, `violet`, `orange`, `red`, …) or `#rrggbb` |
+| `shape` | `box`, `round`, `cylinder`, `pipe`, `person`, `hex`, `note` |
+| `layout` | `flow` (layered by edges), `grid`, `row`, `column` |
+| `dir` | `down` or `right`: the flow direction of the children |
+| `open` | `true`: always show the interior |
+| `status` | `planned`, `new`, `changed`, `deprecated` |
+| `src` | `path` or `path:line` of the code behind the node, relative to the document |
+| `link` | an `https://` URL |
+
+Table: Node attributes.
+
+`src` and `link` appear in the inspector. In VS Code, `src` gets an **Open source**
+action that opens the file at that line; `scope gen` writes a `src` for every
+file, class and function it draws.
+
+### Statuses
+
+Design documents describe change. Mark what is new, what is changing, what is only
+planned and what is going away; each status has a look and a badge, and the legend
+explains whichever ones the world uses.
+
+::: Migration {id: status, height: 42}
+service api "API"
+service billing "Billing v2" {status: new}
+  > Replaces the nightly batch with per-event charging.
+service invoices "Invoices" {status: changed}
+  > Now reads from the ledger instead of its own tables.
+agent dunning "Dunning agent" {status: planned}
+  > Chases failed payments. Not built yet.
+service batch "Nightly batch" {status: deprecated}
+  > Switched off once Billing v2 has run a full cycle.
+api -> billing
+billing -> invoices
+billing ~> dunning "failed"
+api -> batch {style: dotted}
+:::
+
+```scope
+service billing "Billing v2" {status: new}
+agent dunning "Dunning agent" {status: planned}
+service batch "Nightly batch" {status: deprecated}
+```
+
+## Styles and kinds
+
+At the top level of a world, `style` changes how a kind or a tag looks, and `kind`
+declares a new kind:
+
+```scope
+style #critical { color: red }
+style service   { shape: round }
+kind  lambda    { color: orange, shape: hex }
+```
+
+The look of a node is settled in this order, later winning: its kind, `style` for
+that kind, `style` for each of its tags in order, then its own `{attributes}`.
+
+## Tours
+
+A tour is a guided walk through a world. Each step names a node and says something
+about it; readers step through with <kbd>←</kbd> <kbd>→</kbd>, or the tour button.
+
+```scope
+tour checkout "Follow one checkout"
+  customer               A customer submits the cart.
+  shop.api.auth          The API checks the session first.
+  orders.create => db    The order is written, in one transaction.
+  db ~> worker           The worker picks up the event.
+```
+
+A step can also be an **edge**, written with any arrow. The camera frames both
+ends, the connection lights up with particles flowing along it, and everything
+else recedes. The edge does not have to exist in the world, so a tour can tell a
+story the static picture does not.
+
+::: Checkout {id: checkout, height: 50}
+actor customer "Customer"
+system shop "Shop"
+  service api "API"
+    module auth "Auth"
+      fn verifySession(cookie: string): Session
+        > Checks the signature and expiry. No network call.
+    module orders "Orders"
+      fn create(cart: Cart): Order
+        > Writes the order and its outbox event in one transaction.
+    auth -> orders
+  service worker "Worker"
+    > Sends receipts and updates stock.
+store db "Postgres"
+customer -> shop.api "HTTPS"
+orders.create => db "INSERT"
+db ~> worker "outbox"
+
+tour checkout "Follow one checkout"
+  customer -> shop.api     A customer submits the cart.
+  auth.verifySession       The session is checked without leaving the process.
+  orders.create => db      The order and its event are written together.
+  db ~> worker             The worker picks up the event and sends the receipt.
+:::
+
+Press **t** in the diagram above, or the play button, to take the tour.
+
+## Mounts
+
+Large systems span files. `@ path` mounts the first world of another file as a
+node's children:
+
+```scope
+::: Platform
+service billing @ ./billing.scope
+:::
+```
+
+Mounts are expanded before parsing by the CLI and VS Code, and nest. The mounted
+world's `style` and `kind` lines move up into the host, its tours come along with
+their steps prefixed by the node's path, and problems in a mounted file are
+reported at its own file and line. Cycles and missing files are errors. In a
+browser, pass prefetched files to `Scope.render` with the `mounts` option; see
+[Embedding](embedding.scope).

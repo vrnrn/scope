@@ -1,0 +1,147 @@
+---
+title: Syntax reference
+description: Every piece of the .scope format on one page.
+order: 10
+---
+
+The complete, normative description is
+[docs/SPEC.md](https://github.com/vrnrn/scope/blob/main/docs/SPEC.md). This page is
+the version to keep open while writing.
+
+## A whole document
+
+```scope payments.scope
+---
+title: Payments
+description: How a payment reaches the ledger.
+status: review
+---
+
+The [[gateway]] authenticates every request before [[ledger]] sees it.
+
+::: Payments {id: pay, dir: right}
+actor shopper "Shopper"
+service gateway "API Gateway" #edge
+  > Terminates TLS, authenticates, routes.
+  module auth
+    fn verifyToken(jwt: string): Claims
+      > Checks the signature against cached keys.
+store ledger "Ledger" {status: new}
+shopper -> gateway "HTTPS"
+gateway.auth.verifyToken => ledger "audit"
+style #edge { color: violet }
+tour pay "Follow one payment"
+  shopper -> gateway    A shopper pays.
+  auth.verifyToken      The token is checked.
+:::
+
+![[pay/gateway.auth|The auth module]] {height: 36}
+```
+
+## Prose blocks
+
+| You write | You get |
+|:---|:---|
+| `---` … `---` at the top | [front matter](writing.scope#front-matter) |
+| `# Title` … `###### Title`, or text underlined with `===` / `---` | a heading; `{#id}` at the end sets its id |
+| text separated by blank lines | paragraphs |
+| `- item`, `* item`, `+ item` | a bullet list; indent two spaces to nest |
+| `1. item`, `1) item` | a numbered list that keeps its first number |
+| `- [ ] item`, `- [x] item` | a task list |
+| `Term` then `: definition` | a definition list |
+| `> text`, `>> text` | a quote, a nested quote |
+| `Note:` `Tip:` `Important:` `Warning:` `Danger:` `Decision:` | a callout (also `> [!NOTE]`) |
+| `+++ Summary` … `+++` | a collapsible section; more `+` nests |
+| `\| a \| b \|` rows, `\|:---\|---:\|` | a table; colons align; `Table: …` after it is the caption |
+| ```` ```lang caption ```` … ```` ``` ```` | highlighted code with a copy button |
+| `![alt](src "title")` alone | a figure |
+| `::: Title {attrs}` … `:::` | a world |
+| `![[world/path\|Caption]] {height: 40}` alone | an embedded view |
+| `[^id]: text` | a footnote's text |
+| `[id]: https://… "title"` | a link definition, never shown |
+| `---`, `***`, `___` | a rule (`---` straight under text is a heading) |
+| `<!-- … -->` | a comment, never shown |
+
+Table: Prose blocks.
+
+## Inline
+
+| You write | You get |
+|:---|:---|
+| `**strong**`, `*em*`, `_em_`, `***both***`, `___both___` | emphasis |
+| `` `code` `` | code |
+| `~~strike~~`, `==mark==` | struck, highlighted |
+| `[text](url "title")`, `[text][id]`, `[text][]`, `<https://…>`, bare `https://…` | links |
+| `![alt](src "title")`, `![alt][id]` | an image |
+| `[[path]]`, `[[path\|text]]`, `[[world/path]]` | a link that flies a diagram |
+| `[^id]` | a footnote reference |
+| two trailing spaces, or `\` at the end of a line | a line break |
+| `\*` | a literal character |
+
+Table: Inline markup.
+
+## Worlds
+
+| Line | Meaning |
+|:---|:---|
+| `[kind] id [signature] ["Label"] [#tag] [{attrs}]` | a node; indent to nest |
+| `  > text` | the note of the node above |
+| `a -> b "label"` | a call; also `~>` event, `=>` data, `--` association, `<->` both ways |
+| `a -> b -> c` | a chain |
+| `-> b` under a node | an edge from that node |
+| `a -> b "label" {style: dotted, color: red, weight: 2}` | edge attributes |
+| `service billing @ ./billing.scope` | mount another file's first world |
+| `style #tag { … }`, `style kind { … }` | restyle a tag or a kind |
+| `kind lambda { color: orange, shape: hex }` | declare a kind |
+| `tour id "Title"` then `  path caption` or `  a -> b caption` | a tour |
+| `// text` | a comment |
+
+Table: World lines.
+
+| Attribute | Values |
+|:---|:---|
+| world: `id`, `dir`, `height`, `hidden` | a name; `down`/`right`; percent of the window; `true` |
+| `color` | `blue`, `teal`, `emerald`, `violet`, `orange`, `red`, … or `#rrggbb` |
+| `shape` | `box` `round` `cylinder` `pipe` `person` `hex` `note` |
+| `layout` | `flow` `grid` `row` `column` |
+| `dir` | `down` `right` |
+| `open` | `true` |
+| `status` | `planned` `new` `changed` `deprecated` |
+| `src` | `path` or `path:line` |
+| `link` | `https://…` |
+
+Table: Attributes.
+
+| Kind | Aliases |
+|:---|:---|
+| `system` | |
+| `service` | `svc`, `server` |
+| `agent` | |
+| `module` | `mod`, `package`, `pkg` |
+| `file` | |
+| `class` | `type`, `struct` |
+| `fn` | `function`, `method`, `func` |
+| `store` | `db`, `database` |
+| `queue` | `topic`, `stream` |
+| `actor` | `person` |
+| `external` | `ext` |
+| `ui` | `app`, `client` |
+| `group`, `box` | |
+
+Table: Built-in kinds.
+
+## Viewer keys
+
+| Key | Does |
+|:---|:---|
+| click | fly to a box and inspect it |
+| scroll, pinch, <kbd>+</kbd> <kbd>−</kbd> | zoom |
+| drag, arrows | pan |
+| <kbd>Esc</kbd> | step back out |
+| <kbd>0</kbd> | home |
+| <kbd>/</kbd> | find a node |
+| <kbd>t</kbd>, <kbd>←</kbd> <kbd>→</kbd> | tour |
+| <kbd>l</kbd> | legend |
+| <kbd>?</kbd> | shortcuts |
+
+Table: Keys in a diagram.

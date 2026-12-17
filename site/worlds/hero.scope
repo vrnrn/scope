@@ -1,0 +1,103 @@
+---
+title: Tessera — realtime documents
+description: The showcase world on scope.vrnrn.com. Zoom into any box.
+---
+
+::: Tessera {id: tessera}
+actor writer "Writer"
+  > Someone typing in a shared document, on the web or the desktop app.
+ui app "Editor app"
+  > The browser and desktop editor. Keeps a local replica so typing never waits on the network.
+  module replica "Local replica"
+    > A CRDT copy of the open document, persisted to IndexedDB.
+    fn applyLocal(op: Op): Patch
+      > Applies a keystroke to the replica first, then queues it for the server.
+    fn rebase(remote: Op[]): Patch
+      > Transforms queued local ops over ops that arrived from others.
+    applyLocal -> rebase "pending"
+  module presence "Presence"
+    > Cursors and selections of everyone in the document.
+
+system cloud "Tessera cloud"
+  > Everything Tessera runs: the edge, collaboration, storage and search.
+  system edge "Edge"
+    > Everything between the internet and the platform.
+    service gateway "Gateway"
+      > Terminates TLS and WebSockets, authenticates, routes by document id.
+      module auth "Auth"
+        fn verifySession(token: string): Session
+          > Checks the signature against cached keys. No network call on the hot path.
+        fn checkAccess(doc: DocId, s: Session): Role
+          > Owner, editor, commenter or viewer, from the sharing table.
+        verifySession -> checkAccess
+      module route "Router"
+        fn pickShard(doc: DocId): Shard
+          > Rendezvous hashing over live shards, so a document always lands on one host.
+      auth -> route "allowed"
+
+  system collab "Collaboration"
+    > Keeps every replica of a document converging.
+    service sync "Sync service"
+      > One authoritative actor per open document.
+      module session "Doc session"
+        > Lives as long as someone has the document open.
+        fn join(client: Client): Snapshot
+          > Sends the latest snapshot plus the ops since it.
+        fn receive(batch: Op[]): Ack
+          > Validates, orders and broadcasts a batch of ops.
+        join -> receive
+      module merge "Merge engine"
+        > A sequence CRDT with run-length encoded tombstones.
+        fn integrate(op: Op): Position
+          > Finds the op's place between its left and right origins. O(log n) with the position index.
+        fn compact(log: OpLog): OpLog {status: new}
+          > Folds tombstones older than every live client's version vector.
+        integrate -> compact "periodic"
+      session.receive -> merge.integrate "ops"
+    service history "History" {status: changed}
+      > Named versions and time travel. Now stores diffs instead of full snapshots.
+      fn snapshot(doc: DocId): Version
+        > Writes a compact snapshot every 2,000 ops or 10 minutes.
+    agent assist "Writing assistant" {status: planned}
+      > Suggests edits as a peer in the document, through the same op stream as people.
+      fn propose(range: Range, intent: string): Op[]
+        > Drafts ops on a branch; nothing lands until the writer accepts.
+
+  system data "Data"
+    store ops "Op log" #primary
+      > Append-only, partitioned by document. The source of truth.
+    store blobs "Snapshots"
+      > Object storage, content addressed.
+    queue events "Change feed"
+      > Every committed batch, for search and notifications.
+    store legacy "Revisions table" {status: deprecated}
+      > Full-copy revisions from v1. Read-only until the migration finishes.
+
+  service search "Search"
+    > Full-text index over every document a person can open.
+
+external mail "Email provider"
+
+writer -> app "types"
+app -> edge.gateway "WebSocket"
+route.pickShard -> collab.sync.session "connect"
+sync.session.receive => data.ops "append"
+sync.session ~> data.events "committed"
+history.snapshot => data.blobs "PUT"
+data.events ~> search "index"
+data.events ~> mail "mentions"
+assist.propose -> sync.session.receive "ops"
+history -- data.legacy "migrating"
+
+style #primary { color: emerald }
+
+tour keystroke "Follow one keystroke"
+  writer -> app                       A writer types. The local replica applies it before anything else, so it feels instant.
+  app.replica.applyLocal              The op is queued for the server with its position and the version it was made against.
+  app -> edge.gateway                 Queued ops travel over one WebSocket per document.
+  edge.gateway.auth.checkAccess       The gateway checks that this person may edit, without a network call.
+  route.pickShard -> collab.sync.session  The document always lands on the same shard, so one actor orders its ops.
+  merge.integrate                     The op finds its place between its neighbours. Concurrent edits converge.
+  sync.session.receive -> data.ops    The batch is appended to the op log, the source of truth.
+  data.events -> search               The change feed updates search and sends mention emails, off the hot path.
+:::
