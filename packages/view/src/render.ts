@@ -40,6 +40,8 @@ export type FrameResult = {
   edgesDrawn: number;
   focus: number;
   offscreenTargets: { node: number; x: number; y: number; angle: number; label: string }[];
+  /** an edge is still fading toward its new emphasis: draw another frame */
+  settling: boolean;
 };
 
 type Agg = { a: Vis; b: Vis; edges: Edge[]; folded: boolean; lca: number };
@@ -111,6 +113,9 @@ export class Renderer {
   ctx: CanvasRenderingContext2D;
   /** edges indexed by endpoint for highlight */
   private edgesOf: Map<number, number[]> = new Map();
+  /** per edge, the emphasis it is shown at now; eased toward its target so dimming never pops */
+  private fade = new Map<string, number>();
+  private fadeT = -1;
 
   constructor(ctx: CanvasRenderingContext2D, space: Space, theme: Theme, text: TextCache) {
     this.ctx = ctx;
@@ -144,7 +149,7 @@ export class Renderer {
     ctx.fillRect(0, 0, W, H);
 
     const path = space.pathXfs(cam);
-    const res: FrameResult = { vis: [], byNode: new Map(), drawn: 0, edgesDrawn: 0, focus: 0, offscreenTargets: [] };
+    const res: FrameResult = { vis: [], byNode: new Map(), drawn: 0, edgesDrawn: 0, focus: 0, offscreenTargets: [], settling: false };
     const rootXf = path.get(0)!;
     this.drawDots(rootXf);
 
@@ -488,7 +493,6 @@ export class Renderer {
     const agg = new Map<string, Agg>();
     const add = (e: Edge, a: Vis | null, b: Vis | null) => {
       if (!a || !b || a === b) return;
-      if (a.off && b.off) return;
       if (space.isAncestor(a.node, b.node) || space.isAncestor(b.node, a.node)) return;
       const key = `${a.node}>${b.node}`;
       const folded = a.node !== e.from || b.node !== e.to;
@@ -510,6 +514,11 @@ export class Renderer {
         add({ idx: -1, from: st.flow.from, to: st.flow.to, arrow: '->', label: null, attrs: {}, line: 0 }, fa, fb);
     }
 
+    // emphasis changes (focus moving under a pan, hover, tours) fade over ~150 ms instead of popping
+    const dt = this.fadeT < 0 || !st.time ? Infinity : Math.max(0, st.time - this.fadeT);
+    this.fadeT = st.time || -1;
+    const seen = new Set<string>();
+    this.fadeSeen = seen;
     const hl = st.hover >= 0 ? st.hover : st.selected;
     const inside = (n: number, top: number) => top >= 0 && space.isAncestor(top, n);
     const out: EdgeDraw[] = [];
@@ -532,6 +541,7 @@ export class Renderer {
       else if (hl >= 0 && !touches) k = 0.14;
       else if (!relevant) k = 0.3;
       if (st.marks !== null && !st.marks.has(a.node) && !st.marks.has(b.node)) k = Math.min(k, 0.16);
+      k = this.ease(`${a.node}>${b.node}`, k, dt, res);
       const alpha = Math.min(a.alpha, b.alpha) * k * smoothstep(0.08, 0.35, kL);
       if (alpha < 0.02) continue;
 
@@ -560,10 +570,26 @@ export class Renderer {
         fpx: Math.min(12.5, 11 * kL),
       });
     }
+    for (const key of this.fade.keys()) if (!seen.has(key)) this.fade.delete(key);
     // receding edges first, highlights on top
     out.sort((x, y) => Number(x.hl) - Number(y.hl) || x.alpha - y.alpha);
     res.edgesDrawn = out.length;
     return out;
+  }
+
+  private fadeSeen: Set<string> = new Set();
+
+  private ease(key: string, target: number, dt: number, res: FrameResult): number {
+    this.fadeSeen.add(key);
+    const cur = this.fade.get(key);
+    let k = target;
+    if (cur !== undefined && dt !== Infinity) {
+      k = target + (cur - target) * Math.exp(-dt / 50);
+      if (Math.abs(k - target) < 0.01) k = target;
+      else res.settling = true;
+    }
+    this.fade.set(key, k);
+    return k;
   }
 
   private strokeEdge(d: EdgeDraw, st: FrameState) {
@@ -789,7 +815,8 @@ export class Renderer {
       // straight in from the side when nothing stands between the margin and U
       const gx0 = side === 'L' ? mx : U.x + U.w;
       const gx1 = side === 'L' ? U.x : mx;
-      if (gx1 > gx0 && !blocked(gx0, U.y + U.h * 0.3, gx1 - gx0, U.h * 0.4))
+      // (a zero-width margin counts: U then sits flush against the side, which is as straight as it gets)
+      if (gx1 > gx0 - 1 && !blocked(gx0, U.y + U.h * 0.3, Math.max(0, gx1 - gx0), U.h * 0.4))
         push([mx, ey, mx, ucy, side === 'L' ? U.x : U.x + U.w, ucy], false);
       // or along the first free lane above / below U, past every box the lane would cross
       const xa = Math.min(mx, ucx);
@@ -805,7 +832,7 @@ export class Renderer {
       const my = side === 'T' ? mT : mB;
       const gy0 = side === 'T' ? my : U.y + U.h;
       const gy1 = side === 'T' ? U.y : my;
-      if (gy1 > gy0 && !blocked(U.x + U.w * 0.3, gy0, U.w * 0.4, gy1 - gy0))
+      if (gy1 > gy0 - 1 && !blocked(U.x + U.w * 0.3, gy0, U.w * 0.4, Math.max(0, gy1 - gy0)))
         push([ex, my, ucx, my, ucx, side === 'T' ? U.y : U.y + U.h], true);
       const ya = Math.min(my, ucy);
       const yb = Math.max(my, ucy);
@@ -818,8 +845,11 @@ export class Renderer {
       }
     }
     if (!cands.length) return direct();
-    cands.sort((p, q) => p.len - q.len);
-    const best = cands[0];
+    // equal-length lanes (a box with free lanes on both sides) must not trade places as the
+    // camera moves: only a clearly shorter route beats one found earlier
+    const eps = 0.5 + 1e-3 * (C.w + C.h);
+    let best = cands[0];
+    for (const c of cands) if (c.len < best.len - eps) best = c;
     if (U !== t && depth < 48) {
       // deeper endpoint: the same again, one container down, until we reach it
       const n = best.pts.length;
@@ -999,7 +1029,8 @@ function freeLane(boxes: Vis[], dir: number, from: number, a: number, b: number,
     if (dir > 0 && lo(v) >= edge) next = Math.min(next, lo(v));
     if (dir < 0 && hi(v) <= edge) next = Math.max(next, hi(v));
   }
-  if (dir > 0 ? next <= edge : next >= edge) return null;
+  // a gap only a hair wide is not a lane: whether rounding opens it would change with every pan
+  if (dir > 0 ? next - edge < 6 : edge - next < 6) return null;
   return (edge + next) / 2;
 }
 

@@ -257,6 +257,7 @@ export class WorldViewer {
       this.state.moving = animating;
       this.frame = this.renderer.draw(this.cam, this.state);
       this.updateCrumbs();
+      if (this.frame.settling) animating = true;
     }
     if (animating) this.invalidate();
   };
