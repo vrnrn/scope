@@ -21,8 +21,10 @@ export type GNode = {
   ref: string;
   /** Functions: what they call (see Sym.calls). */
   sym?: Sym;
-  /** Repo-relative path of the file / directory / package this node stands for. */
+  /** Repo-relative path of the file / directory / package this node stands for (the file, for symbols). */
   path?: string;
+  /** Symbols: 1-based line of the declaration in `path`. */
+  line?: number;
 };
 
 export type GEdge = { from: GNode; to: GNode; arrow: '->' | '~>' };
@@ -153,14 +155,14 @@ function addSymbols(file: GNode, o: FileOutline, cap: number) {
   }
   const hidden = entries.length - entries.filter((e) => keep.has(e.s)).length;
   if (hidden > 0) file.note = `${file.note ? file.note + ' ' : ''}*(${hidden} more symbols not shown.)*`;
-  const fnNode = (s: Sym, parent: GNode) => gnode('fn', s.name, parent, { signature: s.signature, note: s.doc, sym: s });
+  const fnNode = (s: Sym, parent: GNode) => gnode('fn', s.name, parent, { signature: s.signature, note: s.doc, sym: s, path: o.path, line: s.line });
   for (const s of o.symbols) {
     if (!keep.has(s)) continue;
     if (s.kind === 'fn') {
       fnNode(s, file);
       continue;
     }
-    const c = gnode(s.kind, s.name, file, { note: s.doc });
+    const c = gnode(s.kind, s.name, file, { note: s.doc, path: o.path, line: s.line });
     for (const m of s.children) if (keep.has(m)) fnNode(m, c);
   }
 }

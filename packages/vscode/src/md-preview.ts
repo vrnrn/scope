@@ -44,7 +44,7 @@ function render() {
     const host = document.createElement('div');
     host.dataset.theme = editorTheme();
     fence.append(host);
-    const entry = { host, source, view: new ScopeDocumentView(host, source, { className: 'scope-vscode' }) };
+    const entry = { host, source, view: new ScopeDocumentView(host, source, { className: 'scope-vscode', deepLinks: false }) };
     applyTheme(entry);
     return entry;
   });

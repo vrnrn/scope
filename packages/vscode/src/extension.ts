@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { dirname, resolve as resolvePath } from 'node:path';
+import { dirname, isAbsolute, resolve as resolvePath } from 'node:path';
 import { expandMounts, parse, sourceOf, type MountHost, type ScopeDoc } from '@scope/core';
 import {
   completionAt,
@@ -10,6 +10,7 @@ import {
   foldingRanges,
   nodeAtLine,
   outline,
+  parseSrc,
   refAt,
   standaloneHtml,
   type CandidateKind,
@@ -191,6 +192,41 @@ class Preview {
       case 'reveal':
         void this.reveal(m.line, m.focus);
         break;
+      case 'openSource':
+        void this.openSource(m.src, m.line);
+        break;
+    }
+  }
+
+  /** Open a node's `src` (`path[:line]`) beside the preview; the path is relative to the file the node is written in. */
+  private async openSource(src: string, previewLine: number | undefined) {
+    const { path, line } = parseSrc(src);
+    if (!path) return;
+    // Which file declares the node: the clicked one if it carries this src, else the first node that does.
+    let at: number | undefined;
+    if (this.source) {
+      const lines = parse(this.source.text).worlds.flatMap((w) => w.nodes.filter((x) => x.attrs.src === src).map((x) => x.line));
+      at = previewLine !== undefined && lines.includes(previewLine) ? previewLine : lines[0];
+    }
+    const declaring = (at !== undefined && this.source?.origin(at)?.file) || (this.document.uri.scheme === 'file' ? this.document.uri.fsPath : undefined);
+    let uri: vscode.Uri;
+    if (isAbsolute(path)) uri = vscode.Uri.file(path);
+    else if (declaring) uri = vscode.Uri.file(resolvePath(dirname(declaring), path));
+    else {
+      const folder = vscode.workspace.workspaceFolders?.[0];
+      if (!folder) return void vscode.window.showWarningMessage(`Cannot resolve ${path}: save the document first.`);
+      uri = vscode.Uri.joinPath(folder.uri, path);
+    }
+    try {
+      const doc = await vscode.workspace.openTextDocument(uri);
+      const editor = await vscode.window.showTextDocument(doc, { viewColumn: this.sourceColumn ?? otherColumn(this.panel.viewColumn), preview: true });
+      if (line) {
+        const r = lineRange(doc, line);
+        editor.selection = new vscode.Selection(r.start, r.start);
+        editor.revealRange(r, vscode.TextEditorRevealType.InCenter);
+      }
+    } catch {
+      void vscode.window.showWarningMessage(`Scope: cannot open ${vscode.workspace.asRelativePath(uri)} (from src: ${src}).`);
     }
   }
 
@@ -306,6 +342,8 @@ const COMPLETION_KIND: Record<CandidateKind, vscode.CompletionItemKind> = {
   kind: vscode.CompletionItemKind.TypeParameter,
   keyword: vscode.CompletionItemKind.Keyword,
   node: vscode.CompletionItemKind.Reference,
+  property: vscode.CompletionItemKind.Property,
+  value: vscode.CompletionItemKind.EnumMember,
 };
 
 function toDocumentSymbol(document: vscode.TextDocument, s: OutlineSymbol): vscode.DocumentSymbol {
@@ -457,7 +495,7 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.languages.registerFoldingRangeProvider(selector, languageFeatures),
     vscode.languages.registerDefinitionProvider(selector, languageFeatures),
     vscode.languages.registerHoverProvider(selector, languageFeatures),
-    vscode.languages.registerCompletionItemProvider(selector, languageFeatures, '[', '>', '.', '/'),
+    vscode.languages.registerCompletionItemProvider(selector, languageFeatures, '[', '>', '.', '/', ':', '{', ','),
   );
 
   return {

@@ -1,6 +1,6 @@
 // `scope gen`: turn a repository into a zoomable .scope architecture document.
 import { readFileSync, statSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { basename, join, relative, resolve, sep } from 'node:path';
 import { extOf, isSource, LANGUAGES, listFiles, looksGenerated } from './discover.ts';
 import { emitWorldBody, ENTRIES_PREFIX, SUMMARY_PREFIX, type TourStop } from './emit.ts';
 import { extractTs, TS_EXTS } from './lang-ts.ts';
@@ -22,6 +22,12 @@ export type GenOptions = {
   maxSymbols?: number;
   /** File dependency edges (default 1500); call edges have their own budget of the same size. */
   maxEdges?: number;
+  /**
+   * Directory the document will be written to: files, classes and functions get `{src: "path:line"}` relative to it,
+   * so the document keeps pointing at the code when it moves with the repository. Default: the working
+   * directory. `null` leaves `src` out.
+   */
+  srcBase?: string | null;
 };
 
 export type GenStats = {
@@ -100,7 +106,13 @@ export async function generate(repoDir: string, opts: GenOptions = {}): Promise<
   tree.root.note = [tree.root.note, summary].filter(Boolean).join(' — ');
 
   const tour = entryTour(tree.root, tree.packages);
-  const world = emitWorldBody(tree.root, depEdges, calls, tour);
+  const base = opts.srcBase === null ? null : resolve(opts.srcBase ?? '.');
+  const srcOf = (n: GNode): string | null => {
+    if (base === null || !n.path || !['file', 'class', 'type', 'fn'].includes(n.kind)) return null;
+    const rel = relative(base, join(root, n.path)).split(sep).join('/');
+    return n.kind === 'file' || !n.line ? rel : `${rel}:${n.line}`;
+  };
+  const world = emitWorldBody(tree.root, depEdges, calls, tour, srcOf);
   const stats: GenStats = {
     files: outlines.length,
     packages,

@@ -1,20 +1,52 @@
 {
-  "name": "@scope/cli",
-  "version": "0.1.0",
-  "description": "Scope command line: build standalone HTML, check, live-serve, and generate zoomable architecture diagrams from a repository.",
+  "name": "@vrnrn/scope",
+  "version": "0.2.0",
+  "description": "Zoomable architecture documents: write a system once as text, read it at every level of detail. Start, check, live-preview and build documents or a searchable docs site, and generate a map of any repository.",
+  "keywords": [
+    "architecture",
+    "architecture-diagram",
+    "diagram",
+    "documentation",
+    "docs",
+    "design-doc",
+    "rfc",
+    "c4",
+    "zoom",
+    "semantic-zoom",
+    "static-site",
+    "markdown",
+    "codebase-map",
+    "cli"
+  ],
+  "homepage": "https://scope.vrnrn.com",
+  "bugs": {
+    "url": "https://github.com/vrnrn/scope/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vrnrn/scope.git",
+    "directory": "packages/cli"
+  },
+  "license": "MIT",
   "type": "module",
   "bin": {
-    "scope": "./dist/scope.mjs"
+    "scope": "dist/scope.mjs"
   },
   "files": [
-    "dist"
+    "dist/scope.mjs",
+    "README.md",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=22"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --test 'test/*.test.ts'"
+    "test": "node --test 'test/*.test.ts'",
+    "prepublishOnly": "node scripts/build.mjs"
   },
   "dependencies": {
     "@vscode/tree-sitter-wasm": "^0.3.1",
@@ -22,6 +54,5 @@
   },
   "devDependencies": {
     "@scope/core": "0.1.0"
-  },
-  "license": "MIT"
+  }
 }

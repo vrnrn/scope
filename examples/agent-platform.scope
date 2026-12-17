@@ -37,6 +37,8 @@ system edge "Edge"
           > Hash-prefix lookup in the key cache; falls back to Postgres.
         fn hashKey(raw: string): string
           > Argon2id with a per-tenant pepper.
+        fn legacyHmac(sig: string): boolean {status: deprecated}
+          > Accepts v1 HMAC signatures. Removed once the last v1 clients migrate.
         lookupKey -> hashKey
     module limits "Rate limits"
       > Token buckets per tenant and per agent.
@@ -131,6 +133,8 @@ system data "Data"
     > NATS JetStream; at-least-once with idempotency keys.
   queue events "Event log"
     > Every step, tool call and token count — the source of truth for billing and replay.
+  store warehouse "Analytics warehouse" {status: planned}
+    > Columnar copy of the event log for usage analytics. Planned for Q3.
   store blobs "Blob store" {shape: cylinder}
     > S3: VM snapshots, artifacts, browser screenshots.
 
@@ -153,21 +157,22 @@ memory.recall -> data.vectors
 memory.remember => data.vectors
 sandbox.boot -> data.blobs "snapshots"
 data.events ~> stripe "usage"
+data.events ~> data.warehouse "replay"
 data.events ~> gateway.router.stream "live updates"
 
 style #primary { color: emerald }
 
 tour request "Follow one request"
-  user                     A customer sends a request to the API.
+  user -> edge.gateway     A customer sends a request to the API over HTTPS.
   gateway.auth.jwt.verifyToken   The token is verified locally against cached keys — no network call.
   limits.take              The tenant's token bucket is charged.
-  router.route             The router picks the runtime cell for this tenant.
+  router -> orchestrator   The router hands the run to the runtime cell for this tenant.
   planner.plan             The planner asks a model for a step list…
   planner.estimate         …and refuses it if it would exceed the tenant's budget.
-  scheduler.enqueue        Each step goes onto the job queue.
-  sandbox.boot             A worker restores a microVM from a snapshot in ~120 ms.
+  scheduler.enqueue -> data.jobs   Each step goes onto the job queue.
+  data.jobs -> sandbox.boot      A worker picks the step up and restores a microVM from a snapshot in ~120 ms.
   tools                    The agent uses tools: browsing, code, search, customer APIs.
-  data.events              Every step is written to the event log, which drives billing.
+  sandbox.exec -> data.events    Every step is written to the event log, which drives billing.
 :::
 
 ## Why it is shaped this way

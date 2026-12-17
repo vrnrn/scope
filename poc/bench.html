@@ -47,7 +47,7 @@ window.bench = () => {
     const cam = v.space.reroot({ anchor: 0, cx: v.cam.cx + (lift.cx - v.cam.cx) * Math.min(1, t * 1.5), cy: v.cam.cy + (lift.cy - v.cam.cy) * Math.min(1, t * 1.5), z });
     const times = [];
     let res;
-    for (let k = 0; k < 5; k++) { const a = performance.now(); res = r.draw(cam, { hover: -1, selected: -1, marks: null, moving: false }); times.push(performance.now() - a); }
+    for (let k = 0; k < 5; k++) { const a = performance.now(); res = r.draw(cam, { hover: -1, selected: -1, marks: null, moving: false, flow: null, time: 0 }); times.push(performance.now() - a); }
     times.sort((a, b) => a - b);
     out.push({ zoom: +(z / z0).toExponential(1), ms: +times[2].toFixed(2), drawn: res.drawn, edges: res.edgesDrawn });
   }

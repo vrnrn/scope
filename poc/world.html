@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scope — world</title>
+<style>html,body{margin:0;height:100%;background:#16181c} #w{position:fixed;inset:0;border-radius:0}</style>
+</head>
+<body>
+<div id="w"></div>
+<script src="../dist/scope.iife.js"></script>
+<script>
+  // One world, full window. ?f=example&w=worldIndex&focus=node.path&theme=dark|light
+  const q = new URLSearchParams(location.search);
+  const file = q.get('f') || 'agent-platform';
+  fetch(file.includes("/") ? file : `../examples/${file}.scope`, { cache: "no-store" }).then(r => r.text()).then(src => {
+    Scope.injectStyles(document);
+    const doc = Scope.parse(src);
+    const world = doc.worlds[Number(q.get('w') || 0)];
+    const el = document.getElementById('w');
+    el.dataset.theme = q.get('theme') || 'dark';
+    window.viewer = new Scope.WorldViewer(el, world, { theme: q.get('theme') || 'dark', wheel: 'capture', home: q.get('focus') || undefined });
+  });
+</script>
+</body>
+</html>

@@ -131,6 +131,38 @@ export class Space {
     return this.reroot({ anchor: p, cx: L.x + L.w / 2, cy: L.y + L.h / 2, z });
   }
 
+  /** Box of node `n` expressed in the interior frame of its ancestor `f`. */
+  rectIn(n: number, f: number): { x: number; y: number; w: number; h: number } {
+    const L = this.layout.nodes[n];
+    let x = L.x;
+    let y = L.y;
+    let w = L.w;
+    let h = L.h;
+    for (let p = this.world.nodes[n].parent; p !== f && p > 0; p = this.world.nodes[p].parent) {
+      const P = this.layout.nodes[p];
+      x = P.x + P.ix + P.s * x;
+      y = P.y + P.iy + P.s * y;
+      w *= P.s;
+      h *= P.s;
+    }
+    return { x, y, w, h };
+  }
+
+  /** Camera that frames two nodes together (an edge), anchored at their common ancestor. */
+  fitPair(a: number, b: number, margin = 0.14): Camera {
+    if (this.isAncestor(a, b)) return this.fitCamera(a);
+    if (this.isAncestor(b, a)) return this.fitCamera(b);
+    const f = this.lca(a, b);
+    const ra = this.rectIn(a, f);
+    const rb = this.rectIn(b, f);
+    const x0 = Math.min(ra.x, rb.x);
+    const y0 = Math.min(ra.y, rb.y);
+    const x1 = Math.max(ra.x + ra.w, rb.x + rb.w);
+    const y1 = Math.max(ra.y + ra.h, rb.y + rb.h);
+    const z = Math.min(this.vw / ((x1 - x0) * (1 + 2 * margin)), this.vh / ((y1 - y0) * (1 + 2 * margin)));
+    return this.reroot({ anchor: f, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, z });
+  }
+
   /** Express a camera in the frame of an ancestor `f` of its anchor. */
   liftCamera(cam: Camera, f: number): Camera {
     const c = { ...cam };

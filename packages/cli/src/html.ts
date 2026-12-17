@@ -9,13 +9,13 @@ export type HtmlOptions = {
   live?: boolean;
 };
 
-const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** A JS string literal that is safe inside <script>: every `<` escaped, so no `</script` and no `<!--`. */
 export const scriptString = (s: string) => JSON.stringify(s).replace(/</g, '\\u003c');
 
 /** Inline code must not close its own <script> element. */
-const scriptCode = (js: string) => js.replace(/<\/(script)/gi, '<\\/$1');
+export const scriptCode = (js: string) => js.replace(/<\/(script)/gi, '<\\/$1');
 
 export function documentTitle(src: string, fallback = 'Scope'): string {
   const doc = parse(src);

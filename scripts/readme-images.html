@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scope — README images</title>
+<style>
+  body { margin: 0; font: 14px system-ui; background: #888; }
+  .panel { position: absolute; left: 0; top: 0; width: 560px; height: 420px; }
+  #log { position: fixed; bottom: 0; left: 0; right: 0; padding: 8px; background: #000c; color: #fff; font: 12px monospace; white-space: pre; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<pre id="log"></pre>
+<script src="../dist/scope.iife.js"></script>
+<script>
+const log = (s) => (document.getElementById('log').textContent += s + '\n');
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const PANEL = { w: 560, h: 420 };
+const DPR = Math.max(2, devicePixelRatio || 1);
+
+// zoom sequence for the hero: the same world, three depths
+const SEQ = [
+  { home: '', caption: 'The whole platform' },
+  { home: 'runtime.orchestrator', caption: 'Zoom into a service' },
+  { home: 'runtime.orchestrator.planner', caption: 'All the way to functions' },
+];
+
+async function shoot(world, home, theme) {
+  const el = document.createElement('div');
+  el.className = 'panel';
+  document.getElementById('stage').appendChild(el);
+  el.dataset.theme = theme;
+  const v = new Scope.WorldViewer(el, world, { theme, controls: false, home: home || undefined });
+  await wait(250);
+  const url = v.snapshot(theme);
+  v.destroy();
+  el.remove();
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  return img;
+}
+
+function rounded(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+}
+
+async function hero(world, theme) {
+  const dark = theme === 'dark';
+  const shots = [];
+  for (const s of SEQ) shots.push(await shoot(world, s.home, theme));
+  const gap = 56, pad = 28, capH = 44;
+  const W = pad * 2 + PANEL.w * 3 + gap * 2;
+  const H = pad * 2 + PANEL.h + capH;
+  const c = document.createElement('canvas');
+  c.width = W * DPR; c.height = H * DPR;
+  const ctx = c.getContext('2d');
+  ctx.scale(DPR, DPR);
+  shots.forEach((img, i) => {
+    const x = pad + i * (PANEL.w + gap);
+    ctx.save();
+    rounded(ctx, x, pad, PANEL.w, PANEL.h, 14);
+    ctx.clip();
+    ctx.drawImage(img, x, pad, PANEL.w, PANEL.h);
+    ctx.restore();
+    rounded(ctx, x + 0.5, pad + 0.5, PANEL.w - 1, PANEL.h - 1, 14);
+    ctx.strokeStyle = dark ? 'rgba(255,255,255,.12)' : 'rgba(0,0,0,.1)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = dark ? '#c9ced6' : '#3b4250';
+    ctx.font = '500 15px Inter, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(SEQ[i].caption, x + PANEL.w / 2, pad + PANEL.h + 30);
+    if (i < 2) {
+      // zoom marker between panels
+      const ax = x + PANEL.w + gap / 2, ay = pad + PANEL.h / 2;
+      ctx.strokeStyle = dark ? '#60a5fa' : '#2563eb';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(ax - 3, ay - 3, 9, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(ax + 3.5, ay + 3.5); ctx.lineTo(ax + 11, ay + 11); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(ax - 7, ay - 3); ctx.lineTo(ax + 1, ay - 3); ctx.moveTo(ax - 3, ay - 7); ctx.lineTo(ax - 3, ay + 1); ctx.stroke();
+    }
+  });
+  return c;
+}
+
+async function single(world, home, theme, w, h) {
+  const el = document.createElement('div');
+  el.className = 'panel';
+  el.style.width = w + 'px'; el.style.height = h + 'px';
+  document.getElementById('stage').appendChild(el);
+  const v = new Scope.WorldViewer(el, world, { theme, controls: false, home: home || undefined });
+  await wait(250);
+  return { v, el };
+}
+
+async function save(canvas, name) {
+  const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
+  await fetch('/__save/' + name, { method: 'POST', body: blob });
+  log('saved ' + name);
+}
+
+async function canvasOf(viewer, theme) {
+  const img = new Image();
+  img.src = viewer.snapshot(theme);
+  await img.decode();
+  const c = document.createElement('canvas');
+  c.width = img.width; c.height = img.height;
+  c.getContext('2d').drawImage(img, 0, 0);
+  return c;
+}
+
+(async () => {
+  const src = await (await fetch('../examples/agent-platform.scope', { cache: 'no-store' })).text();
+  const world = Scope.parse(src).worlds[0];
+  for (const theme of ['dark', 'light']) {
+    await save(await hero(world, theme), `hero-${theme}.png`);
+    // a tour step with its animated flow, and the inspector's view of routing
+    const t = await single(world, 'data', theme, 900, 560);
+    await save(await canvasOf(t.v, theme), `routing-${theme}.png`);
+    t.v.destroy(); t.el.remove();
+  }
+  log('all done');
+  await fetch('/__done');
+})().catch((e) => log('error: ' + e.stack));
+</script>
+</body>
+</html>

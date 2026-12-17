@@ -1,0 +1,34 @@
+name: Bug report
+description: Something renders, parses or behaves wrongly
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Scope version
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen?
+      options:
+        - Browser (library or built page)
+        - CLI
+        - VS Code extension
+        - Agent skill
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What did you expect, and what did you get instead? A screenshot helps for anything visual.
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: The smallest .scope source that shows it
+      render: text

@@ -9,7 +9,7 @@ const REF = /^[A-Za-z_$][\w$]*(?:[.-][\w$]+)*/;
 const ARROW = /^(<->|->|~>|=>|--)/;
 
 type RawEdge = { scope: number; refs: string[]; arrows: EdgeArrow[]; label: string | null; attrs: Attrs; line: number };
-type RawTour = { id: string; title: string; steps: { ref: string; caption: string; line: number }[]; line: number };
+type RawTour = { id: string; title: string; steps: { ref: string; to: string | null; caption: string; line: number }[]; line: number };
 
 export function slug(s: string): string {
   return s
@@ -67,7 +67,18 @@ export function parseWorld(title: string, attrs: Attrs, body: SrcLine[], start: 
         if (!m) {
           diagnostics.push({ line, message: `Tour step must start with a reference`, severity: 'error' });
         } else {
-          curTour.steps.push({ ref: m[0], caption: trimmed.slice(m[0].length).trim(), line });
+          // a step may be a node (`a caption`) or an edge (`a -> b caption`)
+          let rest = trimmed.slice(m[0].length);
+          let to: string | null = null;
+          const em = /^\s*(?:->|~>|=>|<->|--)\s*/.exec(rest);
+          if (em) {
+            const m2 = REF.exec(rest.slice(em[0].length));
+            if (m2) {
+              to = m2[0];
+              rest = rest.slice(em[0].length + m2[0].length);
+            }
+          }
+          curTour.steps.push({ ref: m[0], to, caption: rest.trim(), line });
         }
         continue;
       }
@@ -244,11 +255,13 @@ export function parseWorld(title: string, attrs: Attrs, body: SrcLine[], start: 
     line: t.line,
     steps: t.steps.flatMap((s) => {
       const idx = resolve(0, s.ref);
-      if (idx < 0) {
-        diagnostics.push({ line: s.line, message: `Unknown reference "${s.ref}" in tour`, severity: 'error' });
+      const to = s.to === null ? -1 : resolve(0, s.to);
+      if (idx < 0 || (s.to !== null && to < 0)) {
+        const bad = idx < 0 ? s.ref : s.to;
+        diagnostics.push({ line: s.line, message: `Unknown reference "${bad}" in tour`, severity: 'error' });
         return [];
       }
-      return [{ node: idx, caption: parseInline(s.caption) as Inline[], line: s.line }];
+      return [{ node: idx, to, caption: parseInline(s.caption) as Inline[], line: s.line }];
     }),
   }));
 

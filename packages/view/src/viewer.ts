@@ -1,7 +1,7 @@
-import { layoutWorld, inlineText, type Inline, type Measurer, type World, type WorldLayout } from '@scope/core';
-import { Renderer, TextCache, type FrameResult, type FrameState } from './render.ts';
+import { layoutWorld, inlineText, type Inline, type Measurer, type ScopeNode, type World, type WorldLayout } from '@scope/core';
+import { Renderer, STATUS, TextCache, type FrameResult, type FrameState } from './render.ts';
 import { Space, flightPath, scaleBetween, type Camera } from './space.ts';
-import { DARK, LIGHT, themeFromElement, type Theme } from './theme.ts';
+import { DARK, LIGHT, paintFor, themeFromElement, type Theme } from './theme.ts';
 import { renderInline } from './inline-html.ts';
 
 export type ViewerOptions = {
@@ -10,6 +10,12 @@ export type ViewerOptions = {
   wheel?: 'capture' | 'gentle';
   onSelect?: (node: number, world: World) => void;
   controls?: boolean;
+  /** Dotted path of the node the home view frames (embedded views of one part of a world). */
+  home?: string;
+  /** Builds a shareable URL for a node path; enables the "copy link" control. */
+  linkFor?: (path: string) => string;
+  /** Opens a node's `src` attribute (`path` or `path:line`); enables "Open source" in the inspector. */
+  openSource?: (src: string) => void;
 };
 
 type Flight = {
@@ -37,7 +43,7 @@ export class WorldViewer {
   private textCache: TextCache;
   private theme: Theme;
   private opts: ViewerOptions;
-  private state: FrameState = { hover: -1, selected: -1, marks: null, moving: false };
+  private state: FrameState = { hover: -1, selected: -1, marks: null, moving: false, flow: null, time: 0 };
   private frame: FrameResult | null = null;
   private dirty = true;
   private raf = 0;
@@ -53,6 +59,12 @@ export class WorldViewer {
   private hint: HTMLElement;
   private card: HTMLElement;
   private cardTimer = 0;
+  private inspector: HTMLElement;
+  private legend: HTMLElement;
+  private menu: HTMLElement;
+  private results: HTMLElement;
+  private toast: HTMLElement;
+  private resultIdx = 0;
   private tour: { idx: number; step: number } | null = null;
   private tourBtn: HTMLButtonElement | null = null;
   focused = false;
@@ -82,7 +94,13 @@ export class WorldViewer {
     this.hint = div('scope-hint');
     this.hint.textContent = 'Click to explore · scroll to zoom · drag to pan';
     this.card = div('scope-card');
-    el.append(this.crumbs, this.tourBar, this.searchWrap, this.hint, this.card);
+    this.results = div('scope-results');
+    this.searchWrap.appendChild(this.results);
+    this.inspector = div('scope-inspector');
+    this.legend = div('scope-legend');
+    this.menu = div('scope-menu');
+    this.toast = div('scope-toast');
+    el.append(this.crumbs, this.tourBar, this.searchWrap, this.hint, this.card, this.inspector, this.legend, this.menu, this.toast);
     if (opts.controls !== false) el.appendChild(this.buildControls());
 
     this.setWorld(world, true);
@@ -112,6 +130,7 @@ export class WorldViewer {
         (document.body.classList.contains('vscode-dark') ||
           document.body.classList.contains('vscode-high-contrast') ||
           (!document.body.classList.contains('vscode-light') && matchMedia('(prefers-color-scheme: dark)').matches)));
+    this.el.classList.toggle('scope-dark', dark);
     return themeFromElement(this.el, dark ? DARK : LIGHT);
   }
 
@@ -140,15 +159,18 @@ export class WorldViewer {
     else this.renderer = new Renderer(this.ctx, space, this.theme, this.textCache);
     if (initial) {
       this.resize();
-      this.cam = space.fitCamera(space.home());
+      this.cam = space.fitCamera(this.homeNode());
     } else {
       const same = prevPath !== null ? world.nodes.findIndex((n) => n.path === prevPath) : -1;
       if (same >= 0) this.cam = space.reroot({ ...prevCam, anchor: same });
-      else this.cam = space.fitCamera(space.home());
+      else this.cam = space.fitCamera(this.homeNode());
     }
     this.state.selected = -1;
     this.state.hover = -1;
+    this.state.flow = null;
     this.tour = null;
+    this.closeInspector();
+    if (this.legend.classList.contains('on')) this.renderLegend();
     this.renderTour();
     if (this.tourBtn) this.tourBtn.style.display = world.tours.length ? '' : 'none';
     this.invalidate();
@@ -167,8 +189,17 @@ export class WorldViewer {
     this.space.vw = w;
     this.space.vh = h;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (fresh && w > 1) this.cam = this.space.fitCamera(this.space.home());
+    if (fresh && w > 1) this.cam = this.space.fitCamera(this.homeNode());
     this.invalidate();
+  }
+
+  /** The node the home view frames: the `home` option, else the world (or its single top-level container). */
+  homeNode(): number {
+    if (this.opts.home) {
+      const i = this.world.nodes.findIndex((n) => n.path === this.opts.home);
+      if (i >= 0) return i;
+    }
+    return this.space.home();
   }
 
   invalidate() {
@@ -215,8 +246,14 @@ export class WorldViewer {
       animating = true;
     }
 
+    if (this.state.flow) {
+      this.dirty = true;
+      animating = true;
+    }
+
     if (this.dirty) {
       this.dirty = false;
+      this.state.time = now;
       this.state.moving = animating;
       this.frame = this.renderer.draw(this.cam, this.state);
       this.updateCrumbs();
@@ -253,7 +290,11 @@ export class WorldViewer {
 
   /** Fly to frame a node, along the optimal zoom-pan path. */
   flyTo(node: number, done?: () => void) {
-    const end = this.space.fitCamera(node);
+    this.flyCam(this.space.fitCamera(node), done);
+  }
+
+  /** Fly to an arbitrary camera along the optimal zoom-pan path. */
+  flyCam(end: Camera, done?: () => void) {
     const frame = this.space.lca(this.cam.anchor, end.anchor);
     const a = this.space.liftCamera(this.cam, frame);
     const b = this.space.liftCamera(end, frame);
@@ -276,11 +317,13 @@ export class WorldViewer {
   }
 
   fit() {
-    this.flyTo(this.space.home());
+    this.flyTo(this.homeNode());
   }
 
   select(node: number) {
     this.state.selected = node;
+    if (node > 0) this.openInspector(node);
+    else this.closeInspector();
     this.invalidate();
   }
 
@@ -310,6 +353,7 @@ export class WorldViewer {
   endTour() {
     this.tour = null;
     this.state.selected = -1;
+    this.state.flow = null;
     this.renderTour();
     this.invalidate();
   }
@@ -317,8 +361,16 @@ export class WorldViewer {
   private goStep() {
     if (!this.tour) return;
     const s = this.world.tours[this.tour.idx].steps[this.tour.step];
-    this.state.selected = s.node;
-    this.flyTo(s.node);
+    this.closeInspector();
+    if (s.to >= 0) {
+      this.state.selected = -1;
+      this.state.flow = { from: s.node, to: s.to };
+      this.flyCam(this.space.fitPair(s.node, s.to));
+    } else {
+      this.state.flow = null;
+      this.state.selected = s.node;
+      this.flyTo(s.node);
+    }
     this.renderTour();
   }
 
@@ -554,22 +606,55 @@ export class WorldViewer {
     this.searchBox.addEventListener('input', () => {
       const hits = this.runSearch(this.searchBox.value);
       this.state.marks = this.searchBox.value.trim() ? new Set(hits.slice(0, 200)) : null;
+      this.resultIdx = 0;
+      this.renderResults(hits);
       this.invalidate();
     });
     this.searchBox.addEventListener('keydown', (e) => {
       e.stopPropagation();
-      if (e.key === 'Enter') {
-        const hits = this.runSearch(this.searchBox.value);
-        if (hits.length) {
-          this.select(hits[0]);
-          this.flyTo(hits[0]);
-        }
+      const items = [...this.results.children] as HTMLElement[];
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!items.length) return;
+        this.resultIdx = (this.resultIdx + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+        items.forEach((x, i) => x.classList.toggle('on', i === this.resultIdx));
+        items[this.resultIdx].scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Enter') {
+        const pick = Number(items[this.resultIdx]?.dataset.node ?? -1);
         this.closeSearch();
+        if (pick > 0) {
+          this.select(pick);
+          this.flyTo(pick);
+        }
       } else if (e.key === 'Escape') this.closeSearch();
     });
   }
 
+  private renderResults(hits: number[]) {
+    const ns = this.world.nodes;
+    const rows = hits.slice(0, 8).map((h, i) => {
+      const n = ns[h];
+      const r = document.createElement('button');
+      r.className = 'scope-result' + (i === 0 ? ' on' : '');
+      r.dataset.node = String(h);
+      const where = [];
+      for (let p = n.parent; p > 0; p = ns[p].parent) where.unshift(ns[p].label);
+      r.append(span(n.label, 'scope-result-label'), span(n.kind, 'scope-result-kind'), span(where.join(' › ') || this.world.title, 'scope-result-path'));
+      r.addEventListener('mousedown', (e) => e.preventDefault());
+      r.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.closeSearch();
+        this.select(h);
+        this.flyTo(h);
+      });
+      return r;
+    });
+    if (!rows.length && this.searchBox.value.trim()) rows.push(Object.assign(div('scope-result-none'), { textContent: 'Nothing matches' }) as unknown as HTMLButtonElement);
+    this.results.replaceChildren(...rows);
+  }
+
   private closeSearch() {
+    this.results.replaceChildren();
     this.searchWrap.classList.remove('on');
     this.state.marks = null;
     this.el.focus();
@@ -586,7 +671,7 @@ export class WorldViewer {
   private showCard(node: number, x: number, y: number) {
     const v = this.frame?.byNode.get(node);
     const n = this.world.nodes[node];
-    if (!v || this.dragging || this.flight) return;
+    if (!v || this.dragging || this.flight || node === this.state.selected) return;
     const L = this.layout.nodes[node];
     const notePx = 5 * v.k;
     const labelPx = 14 * v.k;
@@ -640,6 +725,8 @@ export class WorldViewer {
     const h = this.hit(x, y);
     if (h < 0) {
       this.state.selected = -1;
+      this.closeInspector();
+      this.closeMenu();
       this.invalidate();
       return;
     }
@@ -680,6 +767,7 @@ export class WorldViewer {
       this.fit();
     } else if (k === 'Escape') {
       if (this.tour) return this.endTour();
+      if (this.menu.classList.contains('on')) return this.closeMenu();
       const f = this.state.selected >= 0 ? this.state.selected : this.frame?.focus ?? 0;
       const p = f > 0 ? this.world.nodes[f].parent : 0;
       this.state.selected = p > 0 ? p : -1;
@@ -689,6 +777,10 @@ export class WorldViewer {
       this.flyTo(this.state.hover);
     } else if (k === 't' && this.world.tours.length) {
       this.startTour(0);
+    } else if (k === 'l') {
+      this.toggleLegend();
+    } else if (k === '?') {
+      this.toggleKeys();
     } else return;
     this.hideHint();
   }
@@ -709,13 +801,292 @@ export class WorldViewer {
     );
     this.tourBtn = btn('▶', 'Play tour (t)', () => this.startTour(0));
     this.tourBtn.classList.add('scope-tour-btn');
-    c.append(this.tourBtn);
-    const full = btn('⛶', 'Fullscreen', () => {
-      if (document.fullscreenElement) document.exitFullscreen();
-      else this.el.requestFullscreen?.();
-    });
-    c.append(full);
+    c.append(this.tourBtn, btn('⋯', 'More', () => this.toggleMenu()));
     return c;
+  }
+
+  // ---------------------------------------------------------------- menu
+
+  private toggleMenu() {
+    if (this.menu.classList.contains('on')) return this.closeMenu();
+    const item = (label: string, key: string, f: () => void) => {
+      const b = document.createElement('button');
+      b.append(span(label, 'scope-menu-label'), span(key, 'scope-menu-key'));
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.closeMenu();
+        f();
+      });
+      return b;
+    };
+    const items = [item('Legend', 'L', () => this.toggleLegend()), item('Keyboard shortcuts', '?', () => this.toggleKeys())];
+    if (this.opts.linkFor) items.push(item('Copy link to this view', '', () => this.copyLink()));
+    items.push(item('Export view as PNG', '', () => this.exportPng()));
+    if (this.el.requestFullscreen)
+      items.push(
+        item(document.fullscreenElement ? 'Exit full screen' : 'Full screen', '', () => {
+          if (document.fullscreenElement) document.exitFullscreen();
+          else this.el.requestFullscreen();
+        }),
+      );
+    this.menu.replaceChildren(...items);
+    this.menu.classList.add('on');
+  }
+
+  private closeMenu() {
+    this.menu.classList.remove('on');
+  }
+
+  private say(text: string) {
+    this.toast.textContent = text;
+    this.toast.classList.add('on');
+    window.setTimeout(() => this.toast.classList.remove('on'), 1600);
+  }
+
+  /** Path of what the view is about: the selection, else the focused container. */
+  private viewPath(): string {
+    const n = this.state.selected > 0 ? this.state.selected : this.frame?.focus ?? 0;
+    return this.world.nodes[n].path;
+  }
+
+  copyLink() {
+    if (!this.opts.linkFor) return;
+    const url = this.opts.linkFor(this.viewPath());
+    navigator.clipboard?.writeText(url).then(
+      () => this.say('Link copied'),
+      () => this.say(url),
+    ) ?? this.say(url);
+  }
+
+  /** The current view as a PNG data URL, optionally drawn in another theme (e.g. light for print). */
+  snapshot(theme?: 'light' | 'dark'): string {
+    const prev = this.theme;
+    if (theme) {
+      // the base palette, not the page's CSS colours (those belong to the screen theme)
+      this.theme = { ...(theme === 'dark' ? DARK : LIGHT), font: prev.font, mono: prev.mono };
+      this.renderer.theme = this.theme;
+    }
+    this.frame = this.renderer.draw(this.cam, this.state);
+    const url = this.canvas.toDataURL('image/png');
+    if (theme) {
+      this.theme = prev;
+      this.renderer.theme = prev;
+      this.invalidate();
+    }
+    return url;
+  }
+
+  /** Download what is on screen as a PNG at device resolution. */
+  exportPng() {
+    this.dirty = true;
+    this.tick(performance.now());
+    this.canvas.toBlob((b) => {
+      if (!b) return this.say('Export failed');
+      const a = document.createElement('a');
+      const name = (this.viewPath() || this.world.id).replace(/[^\w.-]+/g, '-');
+      a.download = `${this.world.id}${name && name !== this.world.id ? '-' + name : ''}.png`;
+      a.href = URL.createObjectURL(b);
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      this.say('Saved PNG');
+    }, 'image/png');
+  }
+
+  // ---------------------------------------------------------------- legend
+
+  toggleLegend() {
+    const on = !this.legend.classList.contains('on') || this.legend.dataset.mode !== 'legend';
+    this.legend.classList.toggle('on', on);
+    if (on) this.renderLegend();
+  }
+
+  /** The legend panel doubles as the keyboard reference. */
+  toggleKeys() {
+    const showing = this.legend.classList.contains('on') && this.legend.dataset.mode === 'keys';
+    if (showing) return void this.legend.classList.remove('on');
+    const head = div('scope-legend-head');
+    head.append(span('Keyboard', ''), btn('×', 'Close (?)', () => this.legend.classList.remove('on')));
+    const keys: [string, string][] = [
+      ['Click', 'zoom into a box, show its detail'],
+      ['Scroll / pinch', 'zoom'],
+      ['Drag / arrows', 'pan'],
+      ['Esc', 'step back out'],
+      ['0', 'fit everything'],
+      ['/', 'find a node'],
+      ['T  ← →', 'guided tour'],
+      ['L', 'legend'],
+    ];
+    const rows = keys.map(([k, d]) => {
+      const r = div('scope-legend-row scope-key-row');
+      r.append(span(k, 'scope-kbd'), span(d, ''));
+      return r;
+    });
+    this.legend.replaceChildren(head, ...rows);
+    this.legend.dataset.mode = 'keys';
+    this.legend.classList.add('on');
+  }
+
+  private renderLegend() {
+    this.legend.dataset.mode = 'legend';
+    const kinds = new Map<string, ScopeNode>();
+    const statuses = new Set<string>();
+    for (const n of this.world.nodes) {
+      if (!n.idx) continue;
+      if (!kinds.has(n.kind)) kinds.set(n.kind, n);
+      if (n.attrs.status && STATUS[n.attrs.status]) statuses.add(n.attrs.status);
+    }
+    const arrows = new Set(this.world.edges.map((e) => e.arrow));
+    const rows: HTMLElement[] = [];
+    const head = div('scope-legend-head');
+    head.append(span('Legend', ''), btn('×', 'Close legend (L)', () => this.toggleLegend()));
+    rows.push(head);
+    for (const [kind, n] of kinds) {
+      const p = paintFor(n.style.hue, this.theme);
+      const sw = span('', `scope-swatch shape-${n.style.shape}`);
+      sw.style.background = p.fill;
+      sw.style.borderColor = p.stroke;
+      if (n.style.border === 'dashed') sw.style.borderStyle = 'dashed';
+      const r = div('scope-legend-row');
+      r.append(sw, span(kind, ''));
+      rows.push(r);
+    }
+    const ARROWS: Record<string, string> = { '->': 'calls', '~>': 'async / event', '=>': 'data flow', '--': 'related', '<->': 'two-way' };
+    for (const a of ['->', '~>', '=>', '--', '<->']) {
+      if (!arrows.has(a as never)) continue;
+      const r = div('scope-legend-row');
+      r.append(edgeSample(a, this.theme.edge), span(ARROWS[a], ''));
+      rows.push(r);
+    }
+    for (const st of statuses) {
+      const r = div('scope-legend-row');
+      const b = span(STATUS[st].text, 'scope-badge');
+      const p = paintFor(STATUS[st].hue, this.theme);
+      b.style.color = p.accent;
+      b.style.borderColor = p.accent;
+      b.style.background = p.inner;
+      r.append(b);
+      rows.push(r);
+    }
+    this.legend.replaceChildren(...rows);
+  }
+
+  // ---------------------------------------------------------------- inspector
+
+  /** The selected node's full detail and its connections, each one a link. */
+  openInspector(node: number) {
+    const ns = this.world.nodes;
+    const n = ns[node];
+    const parts: HTMLElement[] = [];
+    const head = div('scope-insp-head');
+    const kind = span(n.kind, 'scope-insp-kind');
+    const close = btn('×', 'Close', () => {
+      this.state.selected = -1;
+      this.closeInspector();
+      this.invalidate();
+    });
+    head.append(kind);
+    const status = n.attrs.status && STATUS[n.attrs.status] ? n.attrs.status : null;
+    if (status) {
+      const p = paintFor(STATUS[status].hue, this.theme);
+      const b = span(STATUS[status].text, 'scope-badge');
+      b.style.color = p.accent;
+      b.style.borderColor = p.accent;
+      b.style.background = p.inner;
+      head.append(b);
+    }
+    head.append(close);
+    const title = div('scope-insp-title');
+    title.textContent = n.label;
+    parts.push(head, title);
+    const where: number[] = [];
+    for (let p = n.parent; p > 0; p = ns[p].parent) where.unshift(p);
+    if (where.length) {
+      const crumbs = div('scope-insp-where');
+      where.forEach((p, i) => {
+        if (i) crumbs.append(span('›', 'sep'));
+        crumbs.append(this.nodeLink(p));
+      });
+      parts.push(crumbs);
+    }
+    if (n.signature) {
+      const sig = div('scope-insp-sig');
+      sig.textContent = n.signature;
+      parts.push(sig);
+    }
+    for (const para of n.note ?? []) {
+      const p = div('scope-insp-note');
+      p.appendChild(renderInline(para, () => {}));
+      parts.push(p);
+    }
+    const actions = div('scope-insp-actions');
+    if (n.attrs.src) {
+      if (this.opts.openSource) actions.append(btn(`Open ${n.attrs.src}`, 'Open source', () => this.opts.openSource!(n.attrs.src)));
+      else actions.append(span(n.attrs.src, 'scope-insp-src'));
+    }
+    if (n.attrs.link && /^https?:/i.test(n.attrs.link)) {
+      const a = document.createElement('a');
+      a.href = n.attrs.link;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.textContent = 'Open link ↗';
+      actions.append(a);
+    }
+    if (n.children.length && this.layout.nodes[node].container) actions.append(btn(`Look inside · ${n.children.length}`, 'Zoom in', () => this.flyTo(node)));
+    if (actions.childElementCount) parts.push(actions);
+
+    // connections across this node's boundary, merged by the other end
+    const outs = new Map<number, string[]>();
+    const ins = new Map<number, string[]>();
+    for (const e of this.world.edges) {
+      const fi = this.space.isAncestor(node, e.from);
+      const ti = this.space.isAncestor(node, e.to);
+      if (fi === ti) continue;
+      const m = fi ? outs : ins;
+      const other = fi ? e.to : e.from;
+      const l = m.get(other) ?? [];
+      if (e.label) l.push(e.label);
+      m.set(other, l);
+    }
+    const list = (title: string, m: Map<number, string[]>, arrow: string) => {
+      if (!m.size) return;
+      const sec = div('scope-insp-sec');
+      sec.textContent = `${title} · ${m.size}`;
+      parts.push(sec);
+      const ul = div('scope-insp-list');
+      for (const [other, labels] of [...m].slice(0, 14)) {
+        const row = div('scope-insp-conn');
+        row.append(span(arrow, 'scope-insp-arrow'), this.nodeLink(other));
+        const par = this.world.nodes[other].parent;
+        if (par > 0 && !this.space.isAncestor(par, node)) row.append(span(`in ${this.world.nodes[par].label}`, 'scope-insp-in'));
+        if (labels.length) row.append(span([...new Set(labels)].join(', '), 'scope-insp-elabel'));
+        ul.append(row);
+      }
+      if (m.size > 14) ul.append(span(`+${m.size - 14} more`, 'scope-insp-more'));
+      parts.push(ul);
+    };
+    list('Outgoing', outs, '→');
+    list('Incoming', ins, '←');
+    this.inspector.replaceChildren(...parts);
+    this.inspector.scrollTop = 0;
+    this.inspector.classList.add('on');
+    this.hideCard();
+  }
+
+  closeInspector() {
+    this.inspector.classList.remove('on');
+  }
+
+  private nodeLink(n: number): HTMLElement {
+    const b = document.createElement('button');
+    b.className = 'scope-insp-link';
+    b.textContent = this.world.nodes[n].label;
+    b.title = this.world.nodes[n].path;
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.select(n);
+      this.flyTo(n);
+    });
+    return b;
   }
 
   /** Text summary of what is selected, for hosts. */
@@ -759,4 +1130,28 @@ function btn(t: string, title: string, f: () => void) {
     f();
   });
   return b;
+}
+
+function edgeSample(arrow: string, color: string): SVGSVGElement {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('width', '34');
+  svg.setAttribute('height', '12');
+  svg.classList.add('scope-edge-sample');
+  const line = document.createElementNS(NS, 'path');
+  line.setAttribute('d', 'M2 6 H28');
+  line.setAttribute('stroke', color);
+  line.setAttribute('stroke-width', arrow === '=>' ? '3' : '1.6');
+  line.setAttribute('fill', 'none');
+  if (arrow === '~>') line.setAttribute('stroke-dasharray', '4 3');
+  svg.append(line);
+  const head = (x: number, dir: number) => {
+    const h = document.createElementNS(NS, 'path');
+    h.setAttribute('d', `M${x} 6 L${x - 6 * dir} 2.5 L${x - 4.4 * dir} 6 L${x - 6 * dir} 9.5 Z`);
+    h.setAttribute('fill', color);
+    svg.append(h);
+  };
+  if (arrow !== '--') head(32, 1);
+  if (arrow === '<->') head(2, -1);
+  return svg;
 }

@@ -22,6 +22,8 @@ vscode.setState(state);
 let editorTheme = (root.dataset.theme === 'light' ? 'light' : 'dark') as ThemeKind;
 let view: ScopeDocumentView | null = null;
 let pendingScroll = state.scrollY;
+/** The last node clicked in the preview: "Open source" in its inspector resolves paths against its file. */
+let selected: SelectDetail | null = null;
 
 const post = (message: FromWebview) => vscode.postMessage(message);
 
@@ -34,7 +36,14 @@ function syncTheme() {
 
 function render(text: string) {
   if (view) view.update(text);
-  else view = new ScopeDocumentView(root, text, { styleNonce, onBlockClick: (line) => post({ type: 'reveal', line, focus: true }) });
+  else
+    view = new ScopeDocumentView(root, text, {
+      styleNonce,
+      onBlockClick: (line) => post({ type: 'reveal', line, focus: true }),
+      openSource: (src) => post({ type: 'openSource', src, line: selected?.line }),
+      // webview URLs cannot be shared, and the hash is not ours to change
+      deepLinks: false,
+    });
   syncTheme();
   if (pendingScroll !== undefined) {
     const y = pendingScroll;
@@ -65,7 +74,8 @@ window.addEventListener('message', (e: MessageEvent<ToWebview>) => {
 });
 
 root.addEventListener('scope-select', (e) => {
-  post({ type: 'reveal', line: (e as CustomEvent<SelectDetail>).detail.line, focus: false });
+  selected = (e as CustomEvent<SelectDetail>).detail;
+  post({ type: 'reveal', line: selected.line, focus: false });
 });
 
 let scrollTimer: ReturnType<typeof setTimeout> | undefined;

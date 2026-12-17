@@ -3,3 +3,12 @@ dist
 *.vsix
 .DS_Store
 poc/scope-repo.html
+
+# Local tools
+.claude/
+.vscode/
+.idea/
+.env*
+*.log
+site-dist/
+.wrangler/

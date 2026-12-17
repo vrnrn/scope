@@ -70,22 +70,45 @@ node 1e-15 smaller lands exactly.
 
 ## 3. Rendering: semantic zoom
 
-Two passes per frame:
+Each frame is one walk and five paint passes:
 
 1. **Collect.** A pre-order walk from the root, culling by viewport and size.
    For a container whose interior label size on screen is `px = 14·k`:
    * `px < 0.9`: interior not visited;
    * children are *silhouettes* until legible: paint alpha
      `0.28 + 0.72·smoothstep(4.5, 9.5, px)`;
-   * notes are drawn at 5/14 of the label size: greeked bars until 3.6 px,
-     then text — **zooming in is how you read deeper**.
+   * text is drawn only once it can be read: labels fade in over 4.5–7 px,
+     notes (5/14 of the label size) over 4.6–6.8 px. Nothing is greeked:
+     **zooming in is how you read deeper**, and what you cannot read yet is
+     not on screen as noise.
    Off-screen siblings are recorded (not descended) so edges can attach to them.
-2. **Paint.** Edges are folded to the deepest *legible* ancestor of each
-   endpoint, aggregated per endpoint pair (count badge, heavier stroke). Edges
-   between siblings are painted *under* the siblings (they tuck behind boxes,
-   using the layout's routes); edges that reach into deeper levels are drawn
-   on top as curves between box sides. Edges leaving the view become **edge
-   pills** at the viewport border; clicking one flies there.
+2. **Containers**, back to front.
+3. **Edges**, above container fills and below leaf boxes. Each edge folds to
+   the deepest *legible* ancestor of both endpoints; parallels merge into one
+   stroke with a count badge. Geometry:
+   * siblings use the layout's own route between them;
+   * otherwise the edge follows the route the layout reserved between the two
+     children of the lowest common ancestor (the layout counts every edge at
+     that level, so the corridor exists and avoids the other boxes there).
+     The corridor is squared off: the edge runs straight along the flow and
+     turns only in the gaps between ranks. Inside each container it steps into
+     the margin, runs to the nearest *free lane* between rows or columns
+     (found by skipping past every box the lane would cut), follows it to the
+     child that holds the endpoint, and repeats one container down until it
+     reaches the endpoint, entering from the side that faces it.
+   Every segment is horizontal or vertical, and corners are rounded, so the
+   whole diagram reads as one consistent wiring style at every depth.
+   Context decides emphasis: edges touching the hovered or selected node are
+   highlighted and the rest recede; when you are zoomed into a container,
+   edges that do not touch it recede; during an edge tour step, only that
+   flow is lit and it carries moving particles.
+4. **Leaves**, over the edges.
+5. **Labels and pointers.** Edge labels are placed greedily, highlighted
+   first: each tries the lane that belongs to its edge alone, then positions
+   along the path, against a uniform grid of every box and every placed
+   label. A label that fits nowhere is skipped; the inspector lists every
+   connection. Pills for connections that leave the view are drawn only for
+   the hovered or selected node.
 
 Text widths are measured once at 100 px per string (private canvas, cached)
 and scaled linearly.
@@ -98,7 +121,7 @@ and scaled linearly.
 | core (parser + layout, min)        | ~22 KB                    |
 | 13,333 nodes, 3,852 edges: parse   | ~55 ms                    |
 | same: layout + mount               | ~126 ms                   |
-| same: frame time, any zoom         | avg ~2 ms, max ~4.3 ms    |
+| same: frame time, any zoom         | avg ~1.1 ms, max ~2 ms    |
 | deepest tested                     | 41 levels, scale 8.5e-16  |
 
 Run `poc/bench.html` to reproduce (`bench()` in the console).

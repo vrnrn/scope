@@ -13,13 +13,43 @@
       "include": "#code-fence"
     },
     {
+      "include": "#collapsible"
+    },
+    {
       "include": "#heading"
+    },
+    {
+      "include": "#setext-underline"
     },
     {
       "include": "#rule"
     },
     {
+      "include": "#table-caption"
+    },
+    {
+      "include": "#table"
+    },
+    {
+      "include": "#footnote-definition"
+    },
+    {
+      "include": "#link-definition"
+    },
+    {
+      "include": "#callout"
+    },
+    {
+      "include": "#embedded-view"
+    },
+    {
       "include": "#quote"
+    },
+    {
+      "include": "#task-marker"
+    },
+    {
+      "include": "#definition"
     },
     {
       "include": "#list-marker"
@@ -231,6 +261,29 @@
           "include": "#comment"
         },
         {
+          "comment": "A tour step that is an edge: a -> b caption",
+          "match": "^\\s+([A-Za-z_$][\\w$]*(?:[.-][\\w$]+)*)\\s*(<->|->|~>|=>|--)\\s*([A-Za-z_$][\\w$]*(?:[.-][\\w$]+)*)(.*)$",
+          "captures": {
+            "1": {
+              "name": "variable.other.reference.scope"
+            },
+            "2": {
+              "name": "keyword.operator.arrow.scope"
+            },
+            "3": {
+              "name": "variable.other.reference.scope"
+            },
+            "4": {
+              "name": "string.unquoted.caption.scope",
+              "patterns": [
+                {
+                  "include": "#inline"
+                }
+              ]
+            }
+          }
+        },
+        {
           "match": "^\\s+([A-Za-z_$][\\w$]*(?:[.-][\\w$]+)*)(.*)$",
           "captures": {
             "1": {
@@ -431,6 +484,63 @@
       },
       "patterns": [
         {
+          "match": "\\b(status)\\s*(:)\\s*(\\\"?)(planned|new|changed|deprecated)(\\\"?)(?=\\s*[,}]|\\s*$)",
+          "captures": {
+            "1": {
+              "name": "support.type.property-name.status.scope"
+            },
+            "2": {
+              "name": "punctuation.separator.key-value.scope"
+            },
+            "3": {
+              "name": "punctuation.definition.string.begin.scope"
+            },
+            "4": {
+              "name": "constant.language.status.$4.scope"
+            },
+            "5": {
+              "name": "punctuation.definition.string.end.scope"
+            }
+          }
+        },
+        {
+          "match": "\\b(src|link)\\s*(:)\\s*(?:(\\\")([^\\\"]*)(\\\")|([^,}\\s]+))",
+          "captures": {
+            "1": {
+              "name": "support.type.property-name.$1.scope"
+            },
+            "2": {
+              "name": "punctuation.separator.key-value.scope"
+            },
+            "3": {
+              "name": "string.quoted.double.scope punctuation.definition.string.begin.scope"
+            },
+            "4": {
+              "name": "string.quoted.double.scope markup.underline.link.$1.scope"
+            },
+            "5": {
+              "name": "string.quoted.double.scope punctuation.definition.string.end.scope"
+            },
+            "6": {
+              "name": "markup.underline.link.$1.scope"
+            }
+          }
+        },
+        {
+          "match": "\\b(hidden)\\s*(:)\\s*(true|false)\\b",
+          "captures": {
+            "1": {
+              "name": "support.type.property-name.hidden.scope"
+            },
+            "2": {
+              "name": "punctuation.separator.key-value.scope"
+            },
+            "3": {
+              "name": "constant.language.boolean.scope"
+            }
+          }
+        },
+        {
           "match": "([\\w-]+)\\s*(:)",
           "captures": {
             "1": {
@@ -468,7 +578,7 @@
     },
     "code-fence": {
       "name": "markup.fenced_code.block.scope",
-      "begin": "^\\s*(`{3,}|~{3,})\\s*([\\w+-]*).*$",
+      "begin": "^\\s*(`{3,}|~{3,})\\s*([\\w+-]*)\\s*(.*?)\\s*$",
       "end": "^\\s*(\\1)\\s*$",
       "beginCaptures": {
         "1": {
@@ -476,6 +586,9 @@
         },
         "2": {
           "name": "fenced_code.block.language.markdown"
+        },
+        "3": {
+          "name": "string.unquoted.title.fenced_code.scope"
         }
       },
       "endCaptures": {
@@ -486,7 +599,7 @@
       "contentName": "markup.raw.block.scope"
     },
     "heading": {
-      "match": "^\\s*(#{1,6})\\s+(.*)$",
+      "match": "^\\s*(#{1,6})\\s+(.*?)(?:\\s+(\\{)(#)([A-Za-z][\\w:.-]*)(\\}))?(?:\\s+#+)?\\s*$",
       "name": "markup.heading.scope",
       "captures": {
         "1": {
@@ -499,6 +612,18 @@
               "include": "#inline"
             }
           ]
+        },
+        "3": {
+          "name": "punctuation.definition.heading-id.begin.scope"
+        },
+        "4": {
+          "name": "punctuation.definition.heading-id.scope"
+        },
+        "5": {
+          "name": "entity.name.tag.heading-id.scope"
+        },
+        "6": {
+          "name": "punctuation.definition.heading-id.end.scope"
         }
       }
     },
@@ -536,7 +661,16 @@
           "include": "#ref"
         },
         {
+          "include": "#footnote-ref"
+        },
+        {
+          "include": "#image"
+        },
+        {
           "include": "#link"
+        },
+        {
+          "include": "#reference-link"
         },
         {
           "include": "#inline-code"
@@ -546,6 +680,18 @@
         },
         {
           "include": "#italic"
+        },
+        {
+          "include": "#strike"
+        },
+        {
+          "include": "#mark"
+        },
+        {
+          "include": "#angle-autolink"
+        },
+        {
+          "include": "#autolink"
         }
       ]
     },
@@ -633,6 +779,344 @@
         },
         "3": {
           "name": "punctuation.definition.italic.scope"
+        }
+      }
+    },
+    "callout": {
+      "comment": "A paragraph or > quote that starts with a callout label (Note:, Tip:, Important:, Warning:, Danger:, Decision:).",
+      "match": "^\\s*(?:(>)\\s?)?((?:Note|Tip|Important|Warning|Danger|Decision)(:))(?=\\s|$)(.*)$",
+      "name": "meta.callout.scope",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.quote.begin.scope"
+        },
+        "2": {
+          "name": "markup.bold.callout.scope keyword.other.callout.scope"
+        },
+        "3": {
+          "name": "punctuation.separator.callout.scope"
+        },
+        "4": {
+          "patterns": [
+            {
+              "include": "#inline"
+            }
+          ]
+        }
+      }
+    },
+    "embedded-view": {
+      "comment": "![[world/node|Caption]] {height: 40} on its own line: a live figure framed on a node.",
+      "match": "^\\s*(!\\[\\[)(?:([\\w$-]+)(/))?([^\\]|]*)(?:(\\|)([^\\]]*))?(\\]\\])\\s*(\\{.*\\})?\\s*$",
+      "name": "meta.embedded-view.scope",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.embedded-view.begin.scope keyword.operator.embed.scope"
+        },
+        "2": {
+          "name": "entity.name.section.world.scope"
+        },
+        "3": {
+          "name": "punctuation.separator.world.scope"
+        },
+        "4": {
+          "name": "variable.other.reference.scope"
+        },
+        "5": {
+          "name": "punctuation.separator.reference.scope"
+        },
+        "6": {
+          "name": "string.other.link.title.scope"
+        },
+        "7": {
+          "name": "punctuation.definition.embedded-view.end.scope keyword.operator.embed.scope"
+        },
+        "8": {
+          "patterns": [
+            {
+              "include": "#attrs"
+            }
+          ]
+        }
+      }
+    },
+    "task-marker": {
+      "match": "^\\s*([-*+]|\\d+[.)])\\s+(\\[(?:([xX])|\\s)\\])(?=\\s)",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.list.begin.scope"
+        },
+        "2": {
+          "name": "constant.language.checkbox.scope markup.checkbox.scope"
+        },
+        "3": {
+          "name": "markup.checkbox.checked.scope"
+        }
+      }
+    },
+    "definition": {
+      "comment": "Definition list: a term line followed by lines starting with ': '.",
+      "match": "^\\s*(:)\\s+(.*)$",
+      "name": "meta.definition.scope",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.list.definition.scope"
+        },
+        "2": {
+          "name": "markup.list.definition.scope",
+          "patterns": [
+            {
+              "include": "#inline"
+            }
+          ]
+        }
+      }
+    },
+    "strike": {
+      "match": "(~~)(?=\\S)(.+?)(?<=\\S)(~~)",
+      "name": "markup.strikethrough.scope",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.strikethrough.scope"
+        },
+        "3": {
+          "name": "punctuation.definition.strikethrough.scope"
+        }
+      }
+    },
+    "autolink": {
+      "match": "\\bhttps?://[^\\s<>()\\[\\]`\\\"]*[^\\s<>()\\[\\]`\\\".,;:!?]",
+      "name": "markup.underline.link.autolink.scope"
+    },
+    "image": {
+      "match": "(!\\[)([^\\]]*)(\\])(\\()([^)\\s]*)(?:\\s+(\\\"[^\\\"]*\\\"))?(\\))",
+      "name": "meta.image.inline.scope",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.image.begin.scope"
+        },
+        "2": {
+          "name": "string.other.link.description.scope"
+        },
+        "3": {
+          "name": "punctuation.definition.image.end.scope"
+        },
+        "4": {
+          "name": "punctuation.definition.metadata.scope"
+        },
+        "5": {
+          "name": "markup.underline.link.image.scope"
+        },
+        "6": {
+          "name": "string.other.link.title.scope"
+        },
+        "7": {
+          "name": "punctuation.definition.metadata.scope"
+        }
+      }
+    },
+    "setext-underline": {
+      "comment": "The === underline of a setext heading (the text line above it is the heading). A --- underline looks like a rule: a grammar cannot look back a line.",
+      "match": "^\\s{0,3}(={2,})\\s*$",
+      "name": "markup.heading.setext.scope",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.heading.setext.scope"
+        }
+      }
+    },
+    "collapsible": {
+      "comment": "+++ Summary \u2026 +++ : a collapsible section (summary optional). It closes at the same run of +, so a longer run nests. Its body is ordinary document text.",
+      "name": "meta.collapsible.scope",
+      "begin": "^\\s*(\\+{3,})(?:\\s+(.*?))?\\s*$",
+      "end": "^\\s*(\\1)\\s*$",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.section.collapsible.begin.scope keyword.control.collapsible.scope"
+        },
+        "2": {
+          "name": "entity.name.section.collapsible.scope markup.bold.scope",
+          "patterns": [
+            {
+              "include": "#inline"
+            }
+          ]
+        }
+      },
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.section.collapsible.end.scope keyword.control.collapsible.scope"
+        }
+      },
+      "patterns": [
+        {
+          "include": "$self"
+        }
+      ]
+    },
+    "table-caption": {
+      "comment": "Table: caption, on the line directly before or after a table.",
+      "match": "^\\s*(Table)(:)\\s+(.*)$",
+      "name": "meta.table.caption.scope",
+      "captures": {
+        "1": {
+          "name": "keyword.other.table-caption.scope"
+        },
+        "2": {
+          "name": "punctuation.separator.table-caption.scope"
+        },
+        "3": {
+          "name": "string.unquoted.caption.table.scope",
+          "patterns": [
+            {
+              "include": "#inline"
+            }
+          ]
+        }
+      }
+    },
+    "table": {
+      "patterns": [
+        {
+          "comment": "Delimiter row: | --- | :--: | --: |",
+          "match": "^\\s*\\|?(?:\\s*:?-+:?\\s*\\|)+\\s*(?::?-+:?)?\\s*$",
+          "name": "meta.table.delimiter.scope punctuation.separator.table.scope"
+        },
+        {
+          "name": "meta.table.row.scope",
+          "begin": "^\\s*(?=\\|)",
+          "end": "$",
+          "patterns": [
+            {
+              "match": "\\\\\\|",
+              "name": "constant.character.escape.scope"
+            },
+            {
+              "match": "\\|",
+              "name": "punctuation.separator.table.cell.scope"
+            },
+            {
+              "include": "#inline"
+            }
+          ]
+        }
+      ]
+    },
+    "link-definition": {
+      "comment": "[id]: https://url \"Optional title\"",
+      "match": "^\\s{0,3}(\\[)((?!\\^)[^\\]]+)(\\])(:)\\s*(<[^>]*>|\\S+)(?:\\s+(\"[^\"]*\"|'[^']*'|\\([^)]*\\)))?\\s*$",
+      "name": "meta.link.reference.def.scope",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.constant.begin.scope"
+        },
+        "2": {
+          "name": "constant.other.reference.link.scope"
+        },
+        "3": {
+          "name": "punctuation.definition.constant.end.scope"
+        },
+        "4": {
+          "name": "punctuation.separator.key-value.scope"
+        },
+        "5": {
+          "name": "markup.underline.link.scope"
+        },
+        "6": {
+          "name": "string.other.link.description.title.scope"
+        }
+      }
+    },
+    "footnote-definition": {
+      "comment": "[^id]: footnote text",
+      "match": "^\\s{0,3}(\\[\\^)([^\\]]+)(\\])(:)\\s?(.*)$",
+      "name": "meta.footnote.definition.scope",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.constant.begin.scope"
+        },
+        "2": {
+          "name": "constant.other.reference.footnote.scope"
+        },
+        "3": {
+          "name": "punctuation.definition.constant.end.scope"
+        },
+        "4": {
+          "name": "punctuation.separator.key-value.scope"
+        },
+        "5": {
+          "patterns": [
+            {
+              "include": "#inline"
+            }
+          ]
+        }
+      }
+    },
+    "footnote-ref": {
+      "match": "(\\[\\^)([^\\]\\s]+)(\\])",
+      "name": "meta.footnote.reference.scope",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.constant.begin.scope"
+        },
+        "2": {
+          "name": "constant.other.reference.footnote.scope"
+        },
+        "3": {
+          "name": "punctuation.definition.constant.end.scope"
+        }
+      }
+    },
+    "reference-link": {
+      "comment": "[text][id] and [text][] (a reference to a [id]: url definition)",
+      "match": "(\\[)([^\\]\\[]+)(\\])(\\[)([^\\]]*)(\\])",
+      "name": "meta.link.reference.scope",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.link.title.begin.scope"
+        },
+        "2": {
+          "name": "string.other.link.title.scope"
+        },
+        "3": {
+          "name": "punctuation.definition.link.title.end.scope"
+        },
+        "4": {
+          "name": "punctuation.definition.constant.begin.scope"
+        },
+        "5": {
+          "name": "constant.other.reference.link.scope"
+        },
+        "6": {
+          "name": "punctuation.definition.constant.end.scope"
+        }
+      }
+    },
+    "mark": {
+      "match": "(==)(?=[^\\s=])(.+?)(?<=[^\\s=])(==)",
+      "name": "markup.highlight.scope",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.highlight.scope"
+        },
+        "3": {
+          "name": "punctuation.definition.highlight.scope"
+        }
+      }
+    },
+    "angle-autolink": {
+      "match": "(<)((?:https?|mailto|tel):[^\\s<>]+|[^\\s<>@()\\\\]+@[^\\s<>@()\\\\]+\\.[A-Za-z]{2,})(>)",
+      "name": "meta.link.autolink.scope",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.link.begin.scope"
+        },
+        "2": {
+          "name": "markup.underline.link.autolink.scope"
+        },
+        "3": {
+          "name": "punctuation.definition.link.end.scope"
         }
       }
     }

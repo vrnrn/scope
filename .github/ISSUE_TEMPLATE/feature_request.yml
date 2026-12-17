@@ -1,0 +1,15 @@
+name: Feature request
+description: Something you want to document or see that Scope can't do yet
+labels: [enhancement]
+body:
+  - type: textarea
+    id: want
+    attributes:
+      label: What are you trying to show or write?
+      description: Describe the document or diagram, not the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: What you do today instead

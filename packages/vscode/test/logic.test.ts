@@ -17,6 +17,7 @@ import {
   standaloneHtml,
   wrapFence,
   type OutlineSymbol,
+  parseSrc,
 } from '../src/logic.ts';
 
 const SRC = `---
@@ -256,4 +257,47 @@ test('the bundled example has a sensible outline and resolvable refs', () => {
   const l = ls.findIndex((x) => x.includes('[[verifyToken]]')) + 1;
   const hit = refAt(d, ls, l, ls[l - 1].indexOf('verifyToken'));
   assert.equal(hit && hit.world.nodes[hit.node].path, 'edge.gateway.auth.jwt.verifyToken');
+});
+
+test('completion: front matter keys and values, node attribute keys and status values', () => {
+  const src = ['---', 'ti', 'theme: d', '---', '# Doc', '::: W', 'service api {status: pl', 'db {co', ':::'].join('\n');
+  const ls = src.split('\n');
+  const d = parse(src);
+  const keys = completionAt(d, ls, 2, 2)!;
+  assert.equal(keys.start, 0);
+  assert.deepEqual(
+    keys.items.map((i) => i.label),
+    ['title', 'description', 'author', 'date', 'status', 'tags', 'toc', 'theme', 'order', 'nav', 'search'],
+  );
+  const theme = completionAt(d, ls, 3, ls[2].length)!;
+  assert.equal(theme.start, 7);
+  assert.deepEqual(theme.items.map((i) => i.label), ['light', 'dark', 'auto']);
+  const status = completionAt(d, ls, 7, ls[6].length)!;
+  assert.equal(status.start, ls[6].length - 2);
+  assert.deepEqual(status.items.map((i) => i.label), ['planned', 'new', 'changed', 'deprecated']);
+  const attr = completionAt(d, ls, 8, ls[7].length)!;
+  assert.ok(attr.items.some((i) => i.label === 'src' && i.kind === 'property'));
+  assert.equal(completionAt(d, ls, 5, 3), null, 'not in prose');
+});
+
+test('parseSrc splits path and line', () => {
+  assert.deepEqual(parseSrc('src/a.ts:12'), { path: 'src/a.ts', line: 12 });
+  assert.deepEqual(parseSrc('src/a.ts:12:4'), { path: 'src/a.ts', line: 12 });
+  assert.deepEqual(parseSrc('src/a.ts'), { path: 'src/a.ts', line: null });
+  assert.deepEqual(parseSrc(' ../x y/b.py '), { path: '../x y/b.py', line: null });
+});
+
+test('completion: nav/search front matter, world-line attributes; folding of +++ sections', () => {
+  const src = ['---', 'na', 'nav: f', '---', '', '::: W {hi', '::: V {id: v, hidden: t', 'a', ':::', '', '+++ More', 'text', '+++'].join('\n');
+  const d = parse(src);
+  const ls = src.split('\n');
+  const key = completionAt(d, ls, 2, 2)!;
+  assert.ok(key.items.some((i) => i.label === 'nav') && key.items.some((i) => i.label === 'search'));
+  assert.deepEqual(completionAt(d, ls, 3, 6)!.items.map((i) => i.label), ['true', 'false']);
+  const w = completionAt(d, ls, 6, ls[5].length)!;
+  assert.equal(w.start, ls[5].length - 2);
+  assert.deepEqual(w.items.map((i) => i.label), ['id', 'dir', 'height', 'hidden']);
+  const v = completionAt(d, ls, 7, ls[6].length)!;
+  assert.deepEqual(v.items.map((i) => i.label), ['true', 'false']);
+  assert.ok(foldingRanges(d, ls).some((f) => f.start === 11 && f.end === 13), '+++ section folds');
 });

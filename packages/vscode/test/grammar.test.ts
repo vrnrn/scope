@@ -128,3 +128,95 @@ test('markdown injection highlights ```scope fences, bare or full', async () => 
   assert.ok(has(scopeOf(t, 7, 'fn'), 'keyword.other.kind'));
   assert.ok(has(scopeOf(t, 8, ':::'), 'punctuation.section.world.end'));
 });
+
+test('scope grammar: v0.2 document syntax', async () => {
+  const src = [
+    'Note: callouts start with a label.', // 0
+    '> Warning: also in quotes', // 1
+    '![[relay/data.pg|The database]] {height: 40}', // 2
+    '- [ ] open task', // 3
+    '- [x] done ~~struck~~ see https://example.com/a.', // 4
+    'Term', // 5
+    ': its definition', // 6
+    '```ts src/a.ts', // 7
+    'code', // 8
+    '```', // 9
+    '::: W', // 10
+    'fn get(): T {status: planned, src: "src/a.ts:12", link: https://x.dev}', // 11
+    'tour t', // 12
+    '  a -> b  Caption', // 13
+    ':::', // 14
+    '![Logo](img/logo.png "The logo")', // 15
+  ].join('\n');
+  const t = await tokenize('text.scope', src);
+  assert.ok(has(scopeOf(t, 0, 'Note'), 'markup.bold.callout'));
+  assert.ok(has(scopeOf(t, 1, 'Warning'), 'keyword.other.callout'));
+  assert.ok(has(scopeOf(t, 2, '![['), 'punctuation.definition.embedded-view.begin'));
+  assert.ok(has(scopeOf(t, 2, 'relay'), 'entity.name.section.world'));
+  assert.ok(has(scopeOf(t, 2, 'data.pg'), 'variable.other.reference'));
+  assert.ok(has(scopeOf(t, 2, 'The database'), 'string.other.link.title'));
+  assert.ok(has(scopeOf(t, 2, 'height'), 'support.type.property-name'));
+  assert.ok(has(scopeOf(t, 3, '[ ]'), 'constant.language.checkbox'));
+  assert.ok(has(scopeOf(t, 4, 'struck'), 'markup.strikethrough'));
+  assert.ok(has(scopeOf(t, 4, 'https://example.com/a'), 'markup.underline.link.autolink'), 'trailing period is not part of the URL');
+  assert.ok(has(scopeOf(t, 6, ':'), 'punctuation.definition.list.definition'));
+  assert.ok(has(scopeOf(t, 7, 'src/a.ts'), 'string.unquoted.title.fenced_code'));
+  assert.ok(has(scopeOf(t, 11, 'planned'), 'constant.language.status.planned'));
+  assert.ok(has(scopeOf(t, 11, 'status'), 'support.type.property-name.status'));
+  assert.ok(has(scopeOf(t, 11, 'src/a.ts:12'), 'markup.underline.link.src'));
+  assert.ok(has(scopeOf(t, 11, 'https://x.dev'), 'markup.underline.link.link'));
+  assert.ok(has(scopeOf(t, 13, '->'), 'keyword.operator.arrow'), 'a tour step that is an edge');
+  assert.ok(has(scopeOf(t, 13, 'b'), 'variable.other.reference'));
+  assert.ok(has(scopeOf(t, 13, '  Caption'), 'string.unquoted.caption'));
+  assert.ok(has(scopeOf(t, 15, 'img/logo.png'), 'markup.underline.link.image'));
+  assert.ok(has(scopeOf(t, 15, 'Logo'), 'string.other.link.description'));
+});
+
+test('scope grammar: setext, references, footnotes, mark, heading ids, collapsibles, tables, hidden worlds', async () => {
+  const src = [
+    'A setext title', // 0
+    '==============', // 1
+    '## Install {#setup}', // 2
+    'See [the guide][guide] and [Guide][] and ==this== too.[^1]', // 3
+    '[guide]: https://example.com/guide "The guide"', // 4
+    '[^1]: A footnote with **bold**.', // 5
+    '++++ More detail', // 6
+    'Hidden *until* opened.', // 7 (a nested +++ … +++ would close at +++, the outer one at ++++)
+    '++++', // 8
+    'Table: Ports by service', // 9
+    '| Service | Port |', // 10
+    '| :--- | ---: |', // 11
+    '| api \\| v2 | 8080 |', // 12
+    '::: Internals {id: int, hidden: true}', // 13
+    'a', // 14
+    ':::', // 15
+    'Mail <mailto:a@b.dev> now.', // 16
+  ].join('\n');
+  const t = await tokenize('text.scope', src);
+  assert.ok(has(scopeOf(t, 1, '=============='), 'markup.heading.setext'));
+  assert.ok(has(scopeOf(t, 2, 'Install'), 'entity.name.section'));
+  assert.ok(has(scopeOf(t, 2, 'setup'), 'entity.name.tag.heading-id'));
+  assert.ok(!scopeOf(t, 2, 'Install').some((s) => s.includes('heading-id')), 'the id is not part of the title');
+  assert.ok(has(scopeOf(t, 3, 'the guide'), 'string.other.link.title'));
+  assert.ok(has(scopeOf(t, 3, 'guide'), 'constant.other.reference.link'));
+  assert.ok(has(scopeOf(t, 3, 'this'), 'markup.highlight'));
+  assert.ok(has(scopeOf(t, 3, '1'), 'constant.other.reference.footnote'));
+  assert.ok(has(scopeOf(t, 4, 'guide'), 'constant.other.reference.link'));
+  assert.ok(has(scopeOf(t, 4, 'https://example.com/guide'), 'markup.underline.link'));
+  assert.ok(has(scopeOf(t, 4, '"The guide"'), 'string.other.link.description.title'));
+  assert.ok(has(scopeOf(t, 5, '[^'), 'meta.footnote.definition'));
+  assert.ok(has(scopeOf(t, 5, 'bold'), 'markup.bold'));
+  assert.ok(has(scopeOf(t, 6, '++++'), 'keyword.control.collapsible'));
+  assert.ok(has(scopeOf(t, 6, 'More detail'), 'entity.name.section.collapsible'));
+  assert.ok(has(scopeOf(t, 7, 'until'), 'markup.italic'), 'the body is document text');
+  assert.ok(has(scopeOf(t, 8, '++++'), 'punctuation.section.collapsible.end'));
+  assert.ok(!t[9].some((tok) => tok.scopes.some((s) => s.startsWith('meta.collapsible'))), 'section closed');
+  assert.ok(has(scopeOf(t, 9, 'Table'), 'keyword.other.table-caption'));
+  assert.ok(has(scopeOf(t, 9, 'Ports by service'), 'string.unquoted.caption.table'));
+  assert.ok(has(scopeOf(t, 10, '|'), 'punctuation.separator.table.cell'));
+  assert.ok(has(scopeOf(t, 11, '| :--- | ---: |'), 'meta.table.delimiter'));
+  assert.ok(has(scopeOf(t, 12, '\\|'), 'constant.character.escape'));
+  assert.ok(has(scopeOf(t, 13, 'hidden'), 'support.type.property-name.hidden'));
+  assert.ok(has(scopeOf(t, 13, 'true'), 'constant.language.boolean'));
+  assert.ok(has(scopeOf(t, 16, 'mailto:a@b.dev'), 'markup.underline.link.autolink'));
+});

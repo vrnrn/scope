@@ -7,13 +7,22 @@ const END = '// scope:gen:end';
 
 export type TourStop = { node: GNode; caption: string; /** Link text in the prose. */ title: string };
 
+/** Where a node's source is, as a `src:` attribute value (`path` or `path:line`); null for none. */
+export type SrcOf = (n: GNode) => string | null;
+
+/** `{src: "a/b.ts:12"}`, quoted so colons and commas survive; paths the attribute syntax cannot hold are skipped. */
+export function srcAttr(src: string | null): string {
+  return src && !/["{}\n]/.test(src) ? ` {src: "${src}"}` : '';
+}
+
 /** The generated part of the world: nodes, edges and tour, between the markers. */
-export function emitWorldBody(root: GNode, deps: GEdge[], calls: GEdge[], tour: TourStop[]): string {
+export function emitWorldBody(root: GNode, deps: GEdge[], calls: GEdge[], tour: TourStop[], srcOf: SrcOf = () => null): string {
   const out: string[] = [`${BEGIN} — written by \`scope gen\`; edits between these markers are replaced on the next run`];
   const visit = (n: GNode, indent: string) => {
     let line = `${indent}${n.kind} ${n.id}`;
     if (n.signature) line += n.signature;
     if (n.label !== n.id) line += ` "${label(n.label)}"`;
+    line += srcAttr(srcOf(n));
     out.push(line);
     if (n.note) for (const l of noteLines(n.note)) out.push(`${indent}  > ${l}`);
     for (const c of n.children) visit(c, indent + '  ');

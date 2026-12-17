@@ -324,5 +324,30 @@ test('generates this repository without errors', async () => {
   const w = world(r.doc);
   assert.ok(w.nodes.length > 100);
   assert.ok(w.edges.length > 20);
-  assert.equal(node(w, 'scope_monorepo.cli.src.gen.index_ts.generate').kind, 'fn');
+  // packages are named after the last segment of their npm name: @vrnrn/scope → scope
+  assert.equal(node(w, 'scope_monorepo.scope.src.gen.index_ts.generate').kind, 'fn');
+});
+
+test('src attributes: every file, class and function points at its source, relative to the document', async () => {
+  const dir = repo(TS_REPO);
+  try {
+    const r = await generate(dir, { srcBase: join(dir, 'docs') });
+    const w = world(r.doc);
+    assert.equal(node(w, 'shop.api.main_ts').attrs.src, '../packages/api/src/main.ts');
+    assert.equal(node(w, 'shop.api.main_ts.main').attrs.src, '../packages/api/src/main.ts:7');
+    assert.equal(node(w, 'shop.api.auth.jwt_ts.verifyToken').attrs.src, '../packages/api/src/auth/jwt.ts:5');
+    assert.equal(node(w, 'shop.api.auth.jwt_ts.Sessions').attrs.src, '../packages/api/src/auth/jwt.ts:12');
+    assert.equal(node(w, 'shop.api.auth.jwt_ts.Sessions.get').attrs.src, '../packages/api/src/auth/jwt.ts:15');
+    // signatures and labels are untouched by the trailing attribute block
+    assert.equal(node(w, 'shop.api.main_ts.main').signature, '(port: number): void');
+    assert.equal(node(w, 'shop.api.main_ts').label, 'main.ts');
+    // containers have no src; every file/class/fn does
+    assert.equal(node(w, 'shop.api').attrs.src, undefined);
+    for (const n of w.nodes) if (['file', 'class', 'fn'].includes(n.kind)) assert.ok(n.attrs.src, `${n.path} has src`);
+    // srcBase: null leaves them out
+    const bare = await generate(dir, { srcBase: null });
+    assert.ok(!bare.doc.includes('src:'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

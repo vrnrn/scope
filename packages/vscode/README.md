@@ -26,18 +26,26 @@ zoom level decides what you see. This extension makes `.scope` files a first-cla
   diagnostic in the preview, to jump to it and focus the editor.
 - **Move the cursor** inside a `:::` world and the preview flies to the node you are editing. Turn this off with
   `scope.preview.followCursor`.
+- **Open the code behind a box.** Nodes with `{src: "path/to/file.ts:42"}` (which `scope gen` writes for every
+  file, class and function) get an **Open source** action in the preview's node inspector: the file opens beside
+  the preview at that line. Paths are relative to the document — or to the mounted file the node comes from.
 
 ### Language support
 
 - Syntax highlighting for prose, front matter and world blocks: kinds, ids, function signatures, labels,
-  `#tags`, `{attributes}`, arrows (`->` `~>` `=>` `--` `<->`), `>` notes, `//` comments and the `style`,
-  `kind` and `tour` directives.
+  `#tags`, `{attributes}` (with `status`, `src` and `link` called out), arrows (`->` `~>` `=>` `--` `<->`),
+  `>` notes, `//` comments and the `style`, `kind` and `tour` directives, including tour steps that are edges
+  (`a -> b caption`). In prose: callouts (`Note:`, `Tip:`, `Important:`, `Warning:`, `Danger:`, `Decision:`),
+  embedded views (`![[world/node|Caption]]`), images, task lists, definition lists, `~~strikethrough~~`,
+  bare URLs and code fence titles.
 - **Diagnostics** from the Scope parser as you type: unknown references, unclosed worlds, unreadable lines.
 - **Outline and breadcrumbs**: headings, worlds and the full node tree, with kind-specific icons.
 - **Go to Definition** and **hover** on `[[references]]` in prose and notes, on edge endpoints and on tour
   steps. Hover shows the node's kind, label, signature and note.
 - **Completion**: kinds and directives at the start of a world line, node paths after an arrow, in tour steps
-  and inside `[[`.
+  and inside `[[`; attribute keys inside `{ }` and the values of `status:` (`planned`, `new`, `changed`,
+  `deprecated`); front matter keys (`title`, `description`, `author`, `date`, `status`, `tags`, `toc`,
+  `theme`, `order`) and the values of `theme:` and `toc:`.
 - Folding for front matter, worlds, nested nodes, code fences and heading sections.
 - Comment toggling, bracket and quote pairing, and `>` note continuation on Enter.
 

@@ -226,7 +226,7 @@ export function describeNode(w: World, idx: number): string {
 
 // ------------------------------------------------------------------ completion
 
-export type CandidateKind = 'kind' | 'keyword' | 'node';
+export type CandidateKind = 'kind' | 'keyword' | 'node' | 'property' | 'value';
 export type Candidate = { label: string; kind: CandidateKind; detail: string; documentation?: string };
 export type Completion = { start: number; items: Candidate[] };
 
@@ -235,6 +235,76 @@ const DIRECTIVES: Candidate[] = [
   { label: 'kind', kind: 'keyword', detail: 'kind <name> { attrs } — declare a kind' },
   { label: 'tour', kind: 'keyword', detail: 'tour <id> "Title" — a guided camera path' },
 ];
+
+/** Front matter keys (docs/PRODUCT.md, v0.2). */
+export const FRONT_MATTER_KEYS: Candidate[] = [
+  { label: 'title', kind: 'property', detail: 'page title (else the first # heading)' },
+  { label: 'description', kind: 'property', detail: 'one-line summary, shown under the title and in search' },
+  { label: 'author', kind: 'property', detail: 'shown in the document header' },
+  { label: 'date', kind: 'property', detail: 'YYYY-MM-DD, shown in the document header' },
+  { label: 'status', kind: 'property', detail: 'document status badge, e.g. draft, review, final' },
+  { label: 'tags', kind: 'property', detail: 'comma-separated' },
+  { label: 'toc', kind: 'property', detail: 'false hides the contents sidebar' },
+  { label: 'theme', kind: 'property', detail: 'light | dark | auto' },
+  { label: 'order', kind: 'property', detail: 'number used to sort pages in a site built with scope build <dir>' },
+  { label: 'nav', kind: 'property', detail: 'false keeps the page out of the site sidebar (still built and searchable)' },
+  { label: 'search', kind: 'property', detail: 'false keeps the page out of site search' },
+];
+
+const FRONT_MATTER_VALUES: Record<string, Candidate[]> = {
+  theme: ['light', 'dark', 'auto'].map((v) => ({ label: v, kind: 'value', detail: 'theme' })),
+  toc: ['true', 'false'].map((v) => ({ label: v, kind: 'value', detail: 'contents sidebar' })),
+  nav: ['true', 'false'].map((v) => ({ label: v, kind: 'value', detail: 'listed in the site navigation' })),
+  search: ['true', 'false'].map((v) => ({ label: v, kind: 'value', detail: 'indexed for site search' })),
+  status: ['draft', 'review', 'final', 'deprecated'].map((v) => ({ label: v, kind: 'value', detail: 'document status' })),
+};
+
+/** Values of the `status` node attribute. */
+export const STATUS_VALUES: Candidate[] = [
+  { label: 'planned', kind: 'value', detail: 'status', documentation: 'Not built yet: drawn dashed with a badge.' },
+  { label: 'new', kind: 'value', detail: 'status', documentation: 'Added by this change.' },
+  { label: 'changed', kind: 'value', detail: 'status', documentation: 'Modified by this change.' },
+  { label: 'deprecated', kind: 'value', detail: 'status', documentation: 'Going away.' },
+];
+
+/** Attribute keys offered inside `{ }` on a node line. */
+export const ATTR_KEYS: Candidate[] = [
+  { label: 'status', kind: 'property', detail: 'planned | new | changed | deprecated' },
+  { label: 'src', kind: 'property', detail: '"path" or "path:line", relative to this document' },
+  { label: 'link', kind: 'property', detail: 'a URL opened from the inspector' },
+  { label: 'color', kind: 'property', detail: 'colour token or #hex' },
+  { label: 'shape', kind: 'property', detail: 'box shape' },
+  { label: 'layout', kind: 'property', detail: 'how children are laid out' },
+];
+
+/** Attribute keys offered inside `{ }` on a world's `:::` line. */
+export const WORLD_ATTR_KEYS: Candidate[] = [
+  { label: 'id', kind: 'property', detail: 'world id for [[world/ref]] links and ![[world/ref]] views (default: slug of the title)' },
+  { label: 'dir', kind: 'property', detail: 'down | right — direction of the top level' },
+  { label: 'height', kind: 'property', detail: 'inline viewport height in vh (default 62)' },
+  { label: 'hidden', kind: 'property', detail: 'true: not drawn where it is written; shown only through ![[…]] embedded views' },
+];
+
+const WORLD_ATTR_VALUES: Record<string, Candidate[]> = {
+  dir: ['down', 'right'].map((v) => ({ label: v, kind: 'value', detail: 'direction' })),
+  hidden: ['true', 'false'].map((v) => ({ label: v, kind: 'value', detail: 'only shown through embedded views' })),
+};
+
+/** The closing line of the front matter block, or 0 when the document has none. */
+export function frontMatterEnd(lines: readonly string[]): number {
+  if (lines[0]?.trim() !== '---') return 0;
+  for (let i = 1; i < lines.length; i++) if (lines[i].trim() === '---') return i + 1;
+  return 0;
+}
+
+/**
+ * A node's `src` attribute: `path`, `path:line` or `path:line:col`. The path is returned as written; the
+ * extension resolves it against the document (or the mounted file) the node comes from.
+ */
+export function parseSrc(src: string): { path: string; line: number | null } {
+  const m = /^(.*?):(\d+)(?::\d+)?$/.exec(src.trim());
+  return m && m[1] ? { path: m[1], line: Number(m[2]) } : { path: src.trim(), line: null };
+}
 
 /** Kinds usable in a world: built-ins, aliases and kinds declared with `kind` inside it. */
 export function kindCandidates(w: World): Candidate[] {
@@ -260,6 +330,24 @@ export function nodeCandidates(w: World, prefix = ''): Candidate[] {
  */
 export function completionAt(doc: ScopeDoc, lines: readonly string[], line: number, col: number): Completion | null {
   const before = (lines[line - 1] ?? '').slice(0, col);
+  const fm = frontMatterEnd(lines);
+  if (fm && line > 1 && line < fm) {
+    const key = /^([\w-]*)$/.exec(before);
+    if (key) return { start: col - key[1].length, items: FRONT_MATTER_KEYS };
+    const value = /^([\w-]+)\s*:\s*([\w-]*)$/.exec(before);
+    const items = value && FRONT_MATTER_VALUES[value[1]];
+    return items ? { start: col - value[2].length, items } : null;
+  }
+  const worldAttr = /^\s*:::\s*[^{]*(\{[^}]*)$/.exec(before);
+  if (worldAttr) {
+    const value = /([\w-]+)\s*:\s*([\w-]*)$/.exec(worldAttr[1]);
+    if (value) {
+      const items = WORLD_ATTR_VALUES[value[1]];
+      return items ? { start: col - value[2].length, items } : null;
+    }
+    const key = /[{,]\s*([\w-]*)$/.exec(worldAttr[1]);
+    return key ? { start: col - key[1].length, items: WORLD_ATTR_KEYS } : null;
+  }
   const docRef = /\[\[([^\]|]*)$/.exec(before);
   if (docRef) {
     const ctx = contextWorld(doc, line);
@@ -270,6 +358,13 @@ export function completionAt(doc: ScopeDoc, lines: readonly string[], line: numb
   if (!w || !inWorldBody(w, lines, line)) return null;
   const t = before.trimStart();
   if (t.startsWith('//') || t.startsWith('>')) return null;
+  const attr = /\{[^}]*$/.exec(before);
+  if (attr) {
+    const status = /\bstatus\s*:\s*"?([\w-]*)$/.exec(attr[0]);
+    if (status) return { start: col - status[1].length, items: STATUS_VALUES };
+    const key = /[{,]\s*([\w-]*)$/.exec(attr[0]);
+    return key ? { start: col - key[1].length, items: ATTR_KEYS } : null;
+  }
   const afterArrow = /(?:<->|->|~>|=>|--)\s*([\w$.-]*)$/.exec(before);
   if (afterArrow) return { start: col - afterArrow[1].length, items: nodeCandidates(w) };
   const lineStart = /^(\s*)([\w$-]*)$/.exec(before);
@@ -386,7 +481,7 @@ function worldSymbol(w: World, lines: readonly string[]): OutlineSymbol {
 
 export type Fold = { start: number; end: number };
 
-/** Folding ranges: front matter, worlds, indentation blocks inside worlds, code fences and heading sections. */
+/** Folding ranges: front matter, worlds, indentation blocks inside worlds, code fences, heading and collapsible sections. */
 export function foldingRanges(doc: ScopeDoc, lines: readonly string[]): Fold[] {
   const folds: Fold[] = [];
   const push = (start: number, end: number) => {
@@ -411,6 +506,20 @@ export function foldingRanges(doc: ScopeDoc, lines: readonly string[]): Fold[] {
     push(b.line, close >= 0 ? close + 1 : lines.length);
   }
   for (const s of headingSections(doc, lines)) push(s.heading.line, s.endLine);
+  // Collapsible sections: `+++ Summary` … `+++` (they nest); worlds and code blocks are skipped.
+  const skip = new Set<number>();
+  for (const w of doc.worlds) for (let l = w.start; l <= w.end; l++) skip.add(l);
+  for (const b of doc.blocks) if (b.t === 'code') for (let l = b.line; l <= b.line + b.v.split('\n').length + 1; l++) skip.add(l);
+  // A section closes at the same run of `+` that opened it, so a longer run nests.
+  const open: { line: number; fence: string }[] = [];
+  lines.forEach((text, i) => {
+    if (skip.has(i + 1)) return;
+    const m = /^(\+{3,})(?:\s+.*)?$/.exec(text.trim());
+    if (!m) return;
+    const top = open[open.length - 1];
+    if (top && m[0] === top.fence) push(open.pop()!.line, i + 1);
+    else open.push({ line: i + 1, fence: m[1] });
+  });
   return folds;
 }
 

@@ -1,0 +1,331 @@
+---
+title: The Scope guide
+description: Everything a `.scope` file can hold — prose, callouts, code, tables and live, zoomable diagrams — shown by using it.
+author: The Scope team
+date: 2026-12-16
+status: Stable
+tags: guide, reference
+---
+
+A `.scope` file is a plain-text document that reads like Markdown and carries
+**worlds**: architecture diagrams you can zoom into without limit. This page is
+itself a `.scope` file, so everything below is both described and demonstrated.
+Open it in an editor next to the preview and you will recognise every line.
+
+## Your first document
+
+A document is prose plus one or more worlds. A world sits between `:::` fences,
+and **indentation is containment**: whatever is indented under a box lives inside it.
+
+```scope hello.scope
+---
+title: Hello
+---
+
+# Hello
+
+The [[api]] keeps its data in [[db]].
+
+::: Hello world
+service api "API"
+  > Answers HTTP requests.
+store db "Database"
+api -> db "SQL"
+:::
+```
+
+Preview it with `scope serve hello.scope`, or turn it into a single shareable
+page with `scope html hello.scope`.
+
+Tip: You never draw a "level 2 diagram". Write the tree once; the zoom level
+decides how much of it is visible.
+
+## Writing prose
+
+### Text and links
+
+Inline markup is what you already know: **strong**, *emphasis*, ***both***,
+`code`, ~~strikethrough~~, ==highlighted text== and
+[links](https://en.wikipedia.org/wiki/Software_architecture "Software architecture").
+A bare address such as https://example.com becomes a link on its own, and so does
+one in angle brackets: <https://example.com/docs>.
+
+Long or repeated addresses read better as references: write [the C4 model][c4]
+in the text and define `[c4]: https://c4model.com` once, anywhere in the file.
+Definitions are never shown. A footnote works the same way[^fn], and its text is
+collected at the end of the page with a link back.
+
+End a line with two spaces or a backslash to break it without starting a new paragraph:\
+like this. Escape any punctuation with a backslash when you mean it literally:
+\*not emphasis\*, \[not a link\].
+
+[c4]: https://c4model.com "The C4 model for visualising software architecture"
+[^fn]: Footnotes are numbered in the order they are first referenced, so moving a
+    paragraph never leaves them out of sequence.
+
+A reference in double brackets — [[shop.api.orders|the orders module]] — is a
+link into a diagram: click it and the camera flies to that box.
+
+### Lists
+
+Lists nest by indentation. Indent at least two spaces past the parent's marker:
+
+1. Write the tree.
+   - Systems contain services.
+     - Services contain modules, files and functions.
+   - Edges connect any two boxes, at any depth.
+2. Add prose around it.
+3. Share the page.
+
+Task lists turn a section into a checklist:
+
+- [x] Describe the system as a tree
+- [x] Connect the parts with edges
+- [ ] Add a guided tour
+- [ ] Link the page from the team wiki
+
+### Tables
+
+Colons in the line under the header align a column: `:---` left, `:---:` centre,
+`---:` right. A `Table: ` line straight after the table becomes its caption, and
+clicking a header sorts the rows by that column.
+
+| Service | Owner | Requests/s | p99 latency |
+|:---|:---|---:|---:|
+| Gateway | Platform | 12,400 | 38 ms |
+| Orders | Checkout | 1,850 | 120 ms |
+| Search | Discovery | 6,300 | 95 ms |
+| Worker | Checkout | 410 | 2,300 ms |
+
+Table: Peak load last quarter. Click a header to sort.
+
+Every block you can write:
+
+| You write | You get |
+|---|---|
+| `# Title` … `###### Title`, or a line underlined with `===` / `---` | Headings, with anchor links; `{#id}` at the end sets the id |
+| `- item`, `1. item`, `- [ ] item` | Bullet, numbered and task lists |
+| `Term` then `: definition` | A definition list |
+| `> text`, `>> text` | A quote, and a quote inside it |
+| `Note: text` or `> Warning: text` | A callout |
+| `+++ Summary` … `+++` | A section the reader can expand |
+| `[^id]` and `[^id]: text` | A footnote |
+| ```` ```lang caption ```` | A highlighted code block with a copy button |
+| `![alt](image.png "Caption")` alone in a paragraph | A figure with a caption |
+| `::: Title` … `:::` | A live, zoomable world |
+| `![[world/path\|Caption]]` alone in a paragraph | An embedded view of part of a world |
+| `<!-- comment -->` | Nothing: comments are never rendered |
+
+### Definitions
+
+Write a term on its own line, then one or more lines that start with `: `.
+
+World
+: A diagram between `:::` fences. One world can be shown many times.
+
+Node
+: A box in a world. Its kind (`service`, `store`, `fn`, …) sets its colour and shape.
+: Nodes nest without limit; their notes appear as you zoom in.
+
+Embedded view
+: A live figure framed on one node of a world, written `![[world/path]]`.
+
+### Callouts
+
+Start a paragraph with a label to make it a callout. Six kinds exist:
+
+Note: Background the reader may want, but can skip.
+
+Tip: A shortcut or a better way to do something.
+
+Important: Something the reader must not miss.
+
+Warning: An action with consequences that are easy to overlook.
+
+Danger: An action that can lose data or break production.
+
+Use the quote form when a callout needs more than one paragraph. An empty `>`
+line separates the paragraphs:
+
+> Decision: Diagrams are text, not drawings.
+>
+> Text diffs cleanly, reviews in pull requests and never drifts from a
+> separate drawing file. The layout engine does the drawing, and the same
+> text always produces the same picture.
+
+### Collapsible sections
+
+Put detail most readers can skip between two `+++` lines. The text after the
+opening `+++` is the summary; everything inside is ordinary blocks.
+
++++ Why indentation, and not braces?
+Because an outline is how people already sketch systems. A tree written with
+indentation reads the same in a diff, a terminal and a code review.
+
+- No closing braces to balance.
+- Moving a subtree is a cut and an indent.
++++
+
+### Code
+
+Put the language after the opening fence, and optionally a caption — usually a
+file name — after that. Highlighting covers TypeScript and JavaScript, JSON,
+Python, Go, Rust, shell, YAML, SQL and Scope itself.
+
+```ts src/orders.ts
+/** Creates an order and reserves its stock. */
+export async function createOrder(cart: Cart): Promise<Order> {
+  const order = await db.orders.insert({ items: cart.items, total: 42.5 });
+  await queue.publish('order.created', { id: order.id }); // the worker picks it up
+  return order;
+}
+```
+
+```sh
+npm install --save-dev @scope/cli
+npx scope html docs/guide.scope -o guide.html
+```
+
+```yaml scope.yml
+site:
+  title: Engineering docs   # shown in the sidebar
+  pages: [guide, platform]
+```
+
+### Images
+
+A paragraph that holds only an image becomes a figure. The caption is the
+image title, or the alt text when there is no title:
+
+```
+![Request flow through the gateway](img/flow.png "How a request reaches the API")
+```
+
+## Drawing a world
+
+Each line in a world is a node: an optional kind, an id, an optional label in
+quotes, `#tags` and `{attributes}`. Lines that start with `>` under a node are its
+note — detail that becomes readable as you zoom in. Arrows draw edges:
+`->` a call, `~>` an event, `=>` a data flow, `--` an association.
+
+::: Shop {id: shop, height: 64}
+actor customer "Customer"
+  > Someone buying from the web store.
+
+system shop "Shop"
+  > The whole store: web front end, API and background work.
+  ui web "Storefront"
+    > Server-rendered pages and the cart.
+  service api "API"
+    > Validates requests and owns the business rules.
+    module auth "Auth"
+      fn verifySession(cookie: string): Session
+        > Checks the session signature and expiry.
+    module orders "Orders"
+      fn createOrder(cart: Cart): Promise<Order>
+        > Writes the order, then publishes `order.created`.
+      fn cancel(id: string): void
+    auth -> orders "session"
+  service worker "Worker"
+    > Sends receipts and updates stock, off the request path.
+    fn onOrderCreated(evt: OrderCreated): void
+
+system data "Data"
+  store db "Postgres" #primary
+    > Orders, customers and stock.
+  queue events "Event bus"
+    > Every state change, in order.
+
+external payments "Payment provider"
+
+customer -> shop.web "HTTPS"
+web -> api "JSON"
+orders.createOrder => data.db "INSERT"
+orders.createOrder ~> data.events "order.created"
+data.events ~> worker.onOrderCreated
+orders -> payments "charge"
+
+style #primary { color: emerald }
+
+tour checkout "Follow one checkout"
+  customer             A customer submits the cart from the storefront.
+  shop.api.auth        The API checks the session first.
+  orders.createOrder   The order is written and an event published, in one transaction.
+  data.events          The event bus decouples the slow work from the request.
+  worker               The worker sends the receipt and updates stock.
+:::
+
+Press **t** inside the diagram (or ▶) to take the tour, **/** to search for a
+node, and **Esc** to step back out. You can also click a reference in the text:
+[[shop.api.orders.createOrder|createOrder]] or [[data.events|the event bus]].
+
+## Showing part of a world
+
+A long document rarely needs the whole diagram at every point. An embedded view
+is a paragraph that holds only `![[path]]`: a live figure whose home view is that
+node. Write `![[world/path|Caption]]` to pick the world and set a caption, and add
+`{height: 40}` to change its height (in percent of the window).
+
+![[shop/shop.api|The API, up close]] {height: 40}
+
+The view is the same world as above, framed differently: edit the world and every
+view of it updates. An empty path, as in `![[shop/]]`, shows the whole world.
+
+![[data]]
+
+Note: A path that does not exist is reported as an error with its line number,
+just like a broken reference inside a world.
+
+### Worlds that only appear in views
+
+Sometimes the whole diagram is never the point: you want to walk through it one
+part at a time. Add `{hidden: true}` to the world and it is not drawn where it is
+written; it appears only through its embedded views, and a link such as
+[[release/deploy|the deploy step]] flies the first of them.
+
+::: Release pipeline {id: release, hidden: true, dir: right}
+service build "Build"
+  fn compile(): Artifact
+  fn test(a: Artifact): Report
+service deploy "Deploy"
+  fn canary(a: Artifact): Health
+  fn promote(a: Artifact): void
+store registry "Artifact registry"
+build.compile => registry "push"
+registry => deploy.canary "pull"
+deploy.canary -> deploy.promote "healthy"
+:::
+
+![[release/|The release pipeline, shown only here]] {height: 34}
+
+## Links that fly
+
+Every heading has an anchor (hover it to see the `#`), and long pages get a
+contents sidebar when the window is wide enough. Links into the page work the same
+way:
+
+- `page.html#links-that-fly` scrolls to this section;
+- `page.html#shop/data.db` scrolls to the Shop world and flies to the database;
+- `page.html#shop` frames the whole world.
+
+The viewer's menu has **Copy link to this view**, which builds exactly such a link
+for whatever you are looking at.
+
+## Front matter
+
+The block between the two `---` lines at the top describes the page. Every key is
+optional.
+
+| Key | Meaning |
+|---|---|
+| `title` | Page title; shown as the heading when the page has no `#` title |
+| `description` | A one-sentence summary, shown under the title |
+| `author`, `date` | The byline. Dates written `2026-12-16` are shown in the reader's locale |
+| `status` | A badge: `draft`, `review`, `accepted`, `deprecated`, … |
+| `tags` | Comma-separated labels |
+| `toc` | `false` hides the contents sidebar |
+| `theme` | `auto`, `light` or `dark` |
+| `order` | A number that sorts pages in a built site |
+
+Important: Printing keeps the diagrams. Each live world is replaced by a picture of
+exactly what it shows at that moment, so zoom to the part you want before you print.

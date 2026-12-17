@@ -7,10 +7,11 @@ import { injectStyles } from './styles.ts';
  * <scope-view src="arch.scope"></scope-view>
  * <scope-view world="platform"><script type="text/scope"> ... </script></scope-view>
  *
- * Attributes: src, theme (light|dark|auto), world (render only that world, full-bleed).
+ * Attributes: src, theme (light|dark|auto), world (render only that world, full-bleed),
+ * focus (with world: the dotted path of the node the home view frames).
  */
 export class ScopeViewElement extends HTMLElement {
-  static observedAttributes = ['src', 'theme', 'world'];
+  static observedAttributes = ['src', 'theme', 'world', 'focus'];
   private shadow: ShadowRoot;
   private docView: ScopeDocumentView | null = null;
   private worldView: WorldViewer | null = null;
@@ -72,6 +73,7 @@ export class ScopeViewElement extends HTMLElement {
       const doc = parse(this._source);
       const w = doc.worlds.find((x) => x.id === worldId) ?? doc.worlds[0];
       if (!w) return;
+      const focus = this.getAttribute('focus') ?? undefined;
       if (this.worldView && !rebuild) {
         this.worldView.setWorld(w);
         return;
@@ -82,7 +84,7 @@ export class ScopeViewElement extends HTMLElement {
       const host = document.createElement('div');
       host.className = 'scope-solo';
       this.mount.replaceChildren(host);
-      this.worldView = new WorldViewer(host, w, { theme, wheel: 'capture' });
+      this.worldView = new WorldViewer(host, w, { theme, wheel: 'capture', home: focus });
       return;
     }
     if (this.docView && !rebuild) {
