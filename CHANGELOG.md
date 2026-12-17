@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1
+
+- Edges hold still while you pan. Routes no longer trade sides around a box with free lanes on
+  both sides, or open and close hairline lanes against a container's header.
+- Dimming of edges outside the focus fades instead of popping as the focus changes.
+- An edge whose two ends are both just off screen is still drawn when its line crosses the view.
+- The VS Code extension is published as `vrnrn.scope-vscode` on the Marketplace and Open VSX.
+
 ## 0.2.0
 
 **Diagrams that stay calm as they grow**
