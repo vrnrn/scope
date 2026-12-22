@@ -113,9 +113,8 @@ Embed it in any page:
 <scope-view src="architecture.scope" world="payments" focus="gateway.auth"></scope-view>
 ```
 
-VS Code: build the extension with `npm run package -w packages/vscode` and install
-`packages/vscode/scope-vscode-*.vsix` with *Extensions: Install from VSIX…*. Open a
-`.scope` file and press <kbd>⌘K V</kbd>.
+VS Code: download the `.vsix` from the [latest release](https://github.com/vrnrn/scope/releases/latest)
+and install it with *Extensions: Install from VSIX…*. Open a `.scope` file and press <kbd>⌘K V</kbd>.
 
 ## How it stays fast at any depth
 
