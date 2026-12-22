@@ -73,6 +73,9 @@ group group "group"
 box box "box"
 :::
 
+There are 21 more that draw how they work, such as `cache`, `balancer` and `breaker`: see
+[Concepts](concepts.scope).
+
 Need another? Declare it: `kind lambda { color: orange, shape: hex }` (see
 [Styles and kinds](#styles-and-kinds)).
 

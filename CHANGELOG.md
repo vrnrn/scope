@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.5.0
+
+**Boxes that draw how they work**
+- 24 concepts have a picture of what they do: queues, topics, streams, caches, replicas, shards, load
+  balancers, gateways, CDNs, sockets, circuit breakers, retries, rate limiters, deduplication, fan-out,
+  pools, batches, pipelines, sagas, schedulers, autoscalers, locks, quorums and rollouts. Write
+  `cache sessions "Sessions"` and the box shows a cache.
+- `{state: busy}` and `{state: failing}` show the same thing under load or broken.
+- A picture moves when you point at its box or select it, and while a tour is on it. Otherwise nothing
+  moves. It never does for readers who ask for less motion.
+- The details panel says what the concept does and lets you try its three states.
+- `{figure: fanout}` puts a picture on any box and `{figure: none}` takes it away.
+
+**Changed**
+- `queue`, `topic` and `stream` boxes now show their picture, so they are taller than before. For the
+  plain pipe, write `style queue { figure: none }`.
+- If a document already declares a kind with one of the new names, it keeps its own look.
+
+**Editor and checks**
+- VS Code highlights and completes the new kinds and describes each one.
+- `scope check` warns about a `state` that has no effect.
+
 ## 0.4.0
 
 **The agent skill ships with Scope**

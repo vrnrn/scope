@@ -233,8 +233,10 @@ system shop "Shop"
 system data "Data"
   store db "Postgres" #primary
     > Orders, customers and stock.
-  queue events "Event bus"
+  stream events "Event bus"
     > Every state change, in order.
+  cache sessions "Sessions" {state: busy}
+    > Half of the lookups still reach Postgres.
 
 external payments "Payment provider"
 

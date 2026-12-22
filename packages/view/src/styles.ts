@@ -83,6 +83,11 @@ export const VIEWER_CSS = /* css */ `
   padding: 6px 8px; border-radius: 7px; background: var(--scope-chrome-line); }
 .scope-insp-note { margin-top: 7px; }
 .scope-insp-note code { font: .92em var(--scope-mono, monospace); }
+.scope-insp-fig { margin-top: 9px; }
+.scope-insp-about { color: var(--vmuted); }
+.scope-insp-states { display: flex; gap: 2px; margin: 9px 0 7px; padding: 2px; border-radius: 8px; background: var(--scope-chrome-line); }
+.scope-insp-states > button { flex: 1; padding: 4px 6px; border-radius: 6px; font-size: 12px; }
+.scope-insp-states > button[aria-pressed="true"] { background: var(--scope-chrome); font-weight: 600; }
 .scope-insp-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .scope-insp-actions > button, .scope-insp-actions > a { font-size: 12px !important; padding: 4px 9px !important; border-radius: 7px; color: var(--scope-accent, #2563eb) !important;
   background: var(--scope-chrome-line) !important; text-decoration: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

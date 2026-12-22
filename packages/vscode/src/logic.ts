@@ -3,7 +3,7 @@
 //
 // Line numbers are 1-based (as in @scope/core); columns are 0-based UTF-16 offsets.
 
-import { findNode, indentOf, inlineText, KINDS, KIND_ALIASES, resolveRef, type ScopeDoc, type World } from '@scope/core';
+import { FIGURES, FIGURE_OF_WORD, FIGURE_STATES, findNode, indentOf, inlineText, KINDS, KIND_ALIASES, resolveRef, type ScopeDoc, type World } from '@scope/core';
 import type { ThemeKind } from './protocol.ts';
 
 const ID = /^[A-Za-z_$][\w$-]*/;
@@ -267,9 +267,21 @@ export const STATUS_VALUES: Candidate[] = [
   { label: 'deprecated', kind: 'value', detail: 'status', documentation: 'Going away.' },
 ];
 
+/** What `state` shows for a concept, or in general. */
+function stateValues(figure: string | null | undefined): Candidate[] {
+  return FIGURE_STATES.map((label) => ({ label, kind: 'value', detail: 'state', documentation: figure ? FIGURES[figure]?.[label] : undefined }));
+}
+
+const FIGURE_VALUES: Candidate[] = [
+  ...Object.entries(FIGURES).map(([label, f]): Candidate => ({ label, kind: 'value', detail: 'figure', documentation: f.about })),
+  { label: 'none', kind: 'value', detail: 'figure', documentation: 'No picture.' },
+];
+
 /** Attribute keys offered inside `{ }` on a node line. */
 export const ATTR_KEYS: Candidate[] = [
   { label: 'status', kind: 'property', detail: 'planned | new | changed | deprecated' },
+  { label: 'state', kind: 'property', detail: 'calm | busy | failing — how a concept such as a queue is drawn' },
+  { label: 'figure', kind: 'property', detail: 'the picture of a concept, or none' },
   { label: 'src', kind: 'property', detail: '"path" or "path:line", relative to this document' },
   { label: 'link', kind: 'property', detail: 'a URL opened from the inspector' },
   { label: 'color', kind: 'property', detail: 'colour token or #hex' },
@@ -308,8 +320,8 @@ export function parseSrc(src: string): { path: string; line: number | null } {
 
 /** Kinds usable in a world: built-ins, aliases and kinds declared with `kind` inside it. */
 export function kindCandidates(w: World): Candidate[] {
-  const items: Candidate[] = Object.keys(KINDS).map((k) => ({ label: k, kind: 'kind', detail: 'kind' }));
-  for (const [alias, canon] of Object.entries(KIND_ALIASES)) items.push({ label: alias, kind: 'kind', detail: `alias of ${canon}` });
+  const items: Candidate[] = Object.keys(KINDS).map((k) => ({ label: k, kind: 'kind', detail: 'kind', documentation: FIGURES[k]?.about }));
+  for (const [alias, canon] of Object.entries(KIND_ALIASES)) items.push({ label: alias, kind: 'kind', detail: `alias of ${canon}`, documentation: FIGURES[FIGURE_OF_WORD[alias] ?? canon]?.about });
   for (const k of w.kinds) if (!items.some((c) => c.label === k)) items.push({ label: k, kind: 'kind', detail: 'declared kind' });
   return items;
 }
@@ -362,6 +374,10 @@ export function completionAt(doc: ScopeDoc, lines: readonly string[], line: numb
   if (attr) {
     const status = /\bstatus\s*:\s*"?([\w-]*)$/.exec(attr[0]);
     if (status) return { start: col - status[1].length, items: STATUS_VALUES };
+    const state = /\bstate\s*:\s*"?([\w-]*)$/.exec(attr[0]);
+    if (state) return { start: col - state[1].length, items: stateValues(w.nodes.find((n) => n.line === line)?.style.figure) };
+    const figure = /\bfigure\s*:\s*"?([\w-]*)$/.exec(attr[0]);
+    if (figure) return { start: col - figure[1].length, items: FIGURE_VALUES };
     const key = /[{,]\s*([\w-]*)$/.exec(attr[0]);
     return key ? { start: col - key[1].length, items: ATTR_KEYS } : null;
   }
@@ -414,6 +430,11 @@ const KIND_SYMBOL: Record<string, SymbolKindName> = {
   external: 'Interface',
   ui: 'Interface',
   group: 'Namespace',
+  cache: 'Struct',
+  replicas: 'Struct',
+  shards: 'Struct',
+  batch: 'Event',
+  scheduler: 'Event',
   box: 'Object',
 };
 

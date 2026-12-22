@@ -1,4 +1,4 @@
-import { layoutWorld, inlineText, type Inline, type Measurer, type ScopeNode, type World, type WorldLayout } from '@scope/core';
+import { FIGURES, FIGURE_STATES, METRICS, layoutWorld, inlineText, type FigureState, type Inline, type Measurer, type ScopeNode, type World, type WorldLayout } from '@scope/core';
 import { Renderer, STATUS, TextCache, type FrameResult, type FrameState } from './render.ts';
 import { Space, flightPath, scaleBetween, type Camera } from './space.ts';
 import { DARK, LIGHT, paintFor, themeFromElement, type Theme } from './theme.ts';
@@ -47,6 +47,7 @@ export class WorldViewer {
   private frame: FrameResult | null = null;
   private dirty = true;
   private raf = 0;
+  private still = matchMedia('(prefers-reduced-motion: reduce)');
   private flight: Flight | null = null;
   private vel = { x: 0, y: 0 };
   private zoomPending = { log: 0, x: 0, y: 0 };
@@ -160,6 +161,8 @@ export class WorldViewer {
       if (same >= 0) this.cam = space.reroot({ ...prevCam, anchor: same });
       else this.cam = this.homeCam();
     }
+    this.state.live?.clear();
+    this.state.states?.clear();
     this.state.selected = -1;
     this.state.hover = -1;
     this.state.flow = null;
@@ -249,6 +252,7 @@ export class WorldViewer {
   private tick = (now: number) => {
     this.raf = 0;
     let animating = false;
+    let wake = false;
 
     if (this.flight) {
       const f = this.flight;
@@ -290,6 +294,11 @@ export class WorldViewer {
       animating = true;
     }
 
+    if (this.liveFigures(now)) {
+      this.dirty = true;
+      wake = true;
+    }
+
     if (this.dirty) {
       this.dirty = false;
       this.state.time = now;
@@ -298,8 +307,21 @@ export class WorldViewer {
       this.updateCrumbs();
       if (this.frame.settling) animating = true;
     }
-    if (animating) this.invalidate();
+    if (animating || wake) this.invalidate();
   };
+
+  /** Figures move while you point at them, select them or a tour is on them, and only in view. True while any does. */
+  private liveFigures(now: number): boolean {
+    const live = (this.state.live ??= new Map());
+    const { hover, selected, flow } = this.state;
+    const want = this.still.matches ? [] : [hover, selected, flow?.from ?? -1, flow?.to ?? -1].filter((i) => i > 0 && this.layout.nodes[i]?.figH > 0);
+    for (const i of live.keys()) if (!want.includes(i)) live.delete(i);
+    for (const i of want) if (!live.has(i)) live.set(i, now);
+    return want.some((i) => {
+      const v = this.frame?.byNode.get(i);
+      return !v || (!v.off && v.x < this.space.vw && v.y < this.space.vh && v.x + v.w > 0 && v.y + v.h > 0 && METRICS.figW * v.k > 26);
+    });
+  }
 
   // ---------------------------------------------------------------- camera ops
 
@@ -1124,6 +1146,7 @@ export class WorldViewer {
       p.appendChild(renderInline(para, () => {}));
       parts.push(p);
     }
+    if (this.layout.nodes[node].figH && n.style.figure) parts.push(this.figureStates(node, n.style.figure));
     const actions = div('scope-insp-actions');
     if (n.attrs.src) {
       if (this.opts.openSource) actions.append(btn(`Open ${n.attrs.src}`, 'Open source', () => this.opts.openSource!(n.attrs.src)));
@@ -1176,6 +1199,38 @@ export class WorldViewer {
     this.inspector.scrollTop = 0;
     this.inspector.classList.add('on');
     this.hideCard();
+  }
+
+  /** What the figure shows, and buttons to see it in its other states. */
+  private figureStates(node: number, figure: string): HTMLElement {
+    const box = div('scope-insp-fig');
+    const about = div('scope-insp-about');
+    about.textContent = FIGURES[figure].about;
+    const row = div('scope-insp-states');
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', 'Show it');
+    const says = div('scope-insp-says');
+    says.setAttribute('aria-live', 'polite');
+    const states = (this.state.states ??= new Map());
+    const own = this.world.nodes[node].attrs.state;
+    const show = (s: FigureState) => {
+      says.textContent = FIGURES[figure][s];
+      for (const b of row.children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.state === s));
+    };
+    for (const s of FIGURE_STATES) {
+      const b = btn(s[0].toUpperCase() + s.slice(1), `Show it ${s}`, () => {
+        states.set(node, s);
+        this.state.live?.delete(node);
+        show(s);
+        this.invalidate();
+      });
+      b.dataset.state = s;
+      row.append(b);
+    }
+    const now = states.get(node) ?? own;
+    show(FIGURE_STATES.includes(now as FigureState) ? (now as FigureState) : 'calm');
+    box.append(about, row, says);
+    return box;
   }
 
   closeInspector() {

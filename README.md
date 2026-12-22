@@ -48,6 +48,7 @@ gateway.auth.verifyToken => ledger "audit"
 ```
 
 - **Indentation is containment.** Nest as deep as the system goes. It stays sharp 41 levels down.
+- **Concepts draw themselves.** Write `queue`, `cache` or `breaker` and the box shows how it works.
 - **Edges fold.** A call between two functions is drawn between their services until you are close
   enough to see the functions.
 - **Detail waits until it can be read.** Notes and signatures fade in as you approach.
@@ -58,6 +59,18 @@ gateway.auth.verifyToken => ledger "audit"
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/routing-dark.png">
     <img src="docs/images/routing-light.png" width="760" alt="The data layer of a platform: connections from other systems arrive along clean orthogonal lanes and fan out to Postgres, the job queue, the event log and the blob store">
+  </picture>
+</p>
+
+## Boxes that show how they work
+
+There are 24 of them. `{state: busy}` and `{state: failing}` show a bad day, and each one moves when
+you point at it.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/concepts-dark.png">
+    <img src="docs/images/concepts-light.png" width="860" alt="Twelve boxes that each draw a concept: a queue filling up, a cache in front of a store, an open circuit breaker, retries with growing waits, and more">
   </picture>
 </p>
 
@@ -86,6 +99,7 @@ A `.scope` file reads like a Markdown note, and its prose and diagrams know abou
 | `[[gateway.auth]]` | a link that flies the diagram to that box |
 | `![[payments/ledger]]` | a live figure framed on one part of the diagram |
 | `tour checkout` with `user -> gateway  caption` steps | a guided walk through a request |
+| `cache`, `balancer`, `breaker` and [21 more](https://scope.vrnrn.com/docs/concepts.html) | a box that draws how it works: calm, busy or failing |
 | `{status: planned}` | a badge, a dashed outline and an entry in the legend |
 | `{src: "src/auth/jwt.ts:42"}` | a box that opens its source in VS Code |
 

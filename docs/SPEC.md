@@ -325,12 +325,56 @@ Built-in kinds:
 | `class`    | `type`, `struct`    | type — amber                        |
 | `fn`       | `function`, `method`, `func` | function — neutral, mono   |
 | `store`    | `db`, `database`    | persistence — green, cylinder       |
-| `queue`    | `topic`, `stream`   | messaging — orange, pipe            |
+| `queue`    | `topic`, `stream`   | messaging — orange, with a figure   |
 | `actor`    | `person`            | human / client — pink, rounded      |
 | `external` | `ext`               | third party — gray, dashed          |
 | `ui`       | `app`, `client`     | user interface — cyan               |
 | `group`    |                     | soft region, no border              |
 | `box`      |                     | plain                               |
+
+### 2.1.1 Concepts — kinds drawn by what they do
+
+These kinds draw a small figure of how they behave above their label. `queue`,
+`topic` and `stream` are the same kind (`queue`) with different figures.
+
+| kind | aliases | shows |
+|---|---|---|
+| `queue` |  | Holds work until a worker is free. |
+| `topic` |  | Copies every message to each subscriber. |
+| `stream` |  | Keeps messages in order. Each reader remembers its own place. |
+| `batch` |  | Collects items and sends them together. |
+| `scheduler` | `cron` | Starts work at set times. |
+| `cache` |  | Keeps answers close, so the store is asked less often. |
+| `replicas` |  | Copies one leader’s data to followers. |
+| `shards` |  | Splits data by key, so no one store holds it all. |
+| `quorum` | `consensus` | A write counts once most nodes agree. |
+| `lock` | `mutex` | Lets one holder in at a time. |
+| `balancer` | `lb`, `loadbalancer` | Spreads requests over equal copies. |
+| `gateway` |  | The one way in: checks each request and sends it to the right service. |
+| `cdn` |  | Serves copies from places near the user. |
+| `socket` | `websocket` | A connection that stays open in both directions. |
+| `rollout` | `canary` | Moves traffic to a new version a little at a time. |
+| `breaker` |  | Stops calling a service that keeps failing. |
+| `retry` |  | Tries again, waiting longer each time. |
+| `limiter` | `ratelimiter` | Lets a request through only if there is a token for it. |
+| `dedupe` |  | Remembers what it has seen, so a repeat does nothing. |
+| `fanout` |  | Splits one request into parts and joins the answers. |
+| `pipeline` |  | Passes work through stages, one after the other. |
+| `pool` |  | A fixed number of workers or connections, used again and again. |
+| `saga` |  | A change in several steps that can each be undone. |
+| `scaler` | `autoscaler` | Adds copies as load rises and removes them as it falls. |
+
+`{state: calm | busy | failing}` picks what the figure shows; the default is
+`calm`. `{figure: <name>}` gives any box a figure and `{figure: none}` takes it
+away. Figure names are the kind names, except `pubsub` (`topic`) and `log`
+(`stream`). An explicit `shape` replaces the figure unless `figure` is set too.
+A container shows its children and never a figure.
+
+A figure stands still until its box is pointed at, selected, or part of the
+current tour step, and never moves for readers who ask for reduced motion.
+
+A document that declares a kind with one of these names (other than `queue` and
+its aliases) uses its own declaration, without the figure.
 
 ### 2.2 Notes — detail that appears as you zoom
 
@@ -387,6 +431,8 @@ Unresolved references are reported as diagnostics with line numbers.
 | `dir`    | `down` `right` — flow direction of children   |
 | `open`   | `true` — always show interior (no fold)       |
 | `status` | `planned` (dashed, translucent) `new` `changed` `deprecated` (label struck through) — shown as a badge and in the legend |
+| `state`  | `calm` `busy` `failing` — what the figure of a concept shows (§2.1.1) |
+| `figure` | a figure name, or `none` (§2.1.1)             |
 | `src`    | `path` or `path:line` of the code this node stands for, relative to the document. Shown in the inspector; hosts that can open files (VS Code) offer "Open source" |
 | `link`   | an `https://` URL, offered in the inspector |
 

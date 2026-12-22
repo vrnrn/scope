@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parse } from '@scope/core';
 import {
+  ATTR_KEYS,
   blockEnd,
   completionAt,
   contextWorld,
@@ -300,4 +301,15 @@ test('completion: nav/search front matter, world-line attributes; folding of +++
   const v = completionAt(d, ls, 7, ls[6].length)!;
   assert.deepEqual(v.items.map((i) => i.label), ['true', 'false']);
   assert.ok(foldingRanges(d, ls).some((f) => f.start === 11 && f.end === 13), '+++ section folds');
+});
+
+test('completion: states and figures of a concept', () => {
+  const lines = ['::: W', 'cache a {state: b}', 'service b {figure: f}', ':::'];
+  const doc = parse(lines.join('\n'));
+  const states = completionAt(doc, lines, 2, 17);
+  assert.deepEqual(states?.items.map((i) => i.label), ['calm', 'busy', 'failing']);
+  assert.match(states!.items[1].documentation!, /miss/);
+  assert.equal(states!.start, 16);
+  assert.ok(completionAt(doc, lines, 3, 20)?.items.some((i) => i.label === 'fanout'));
+  assert.ok(ATTR_KEYS.some((k) => k.label === 'state'));
 });

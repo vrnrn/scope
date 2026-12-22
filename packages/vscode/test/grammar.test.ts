@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { KINDS, KIND_ALIASES } from '@scope/core';
 import vsctm from 'vscode-textmate';
 import oniguruma from 'vscode-oniguruma';
 
@@ -219,4 +220,9 @@ test('scope grammar: setext, references, footnotes, mark, heading ids, collapsib
   assert.ok(has(scopeOf(t, 13, 'hidden'), 'support.type.property-name.hidden'));
   assert.ok(has(scopeOf(t, 13, 'true'), 'constant.language.boolean'));
   assert.ok(has(scopeOf(t, 16, 'mailto:a@b.dev'), 'markup.underline.link.autolink'));
+});
+
+test('the grammar knows every kind and alias', () => {
+  const words = /\(([\w|]*\|service\|[\w|]*)\)/.exec(readFileSync(grammarFile('scope.tmLanguage.json'), 'utf8'))![1];
+  assert.deepEqual(words.split('|').sort(), [...Object.keys(KINDS), ...Object.keys(KIND_ALIASES)].sort());
 });

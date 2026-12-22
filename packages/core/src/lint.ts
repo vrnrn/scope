@@ -1,6 +1,7 @@
 // Problems that do not stop a document from rendering but leave the reader with a dead link or a
 // style that silently does nothing. `scope check` and VS Code report them; pages do not show them.
 import { eachInline, findNodeIn, viewWorld } from './parse.ts';
+import { FIGURES, FIGURE_STATES } from './figures.ts';
 import type { Attrs, Diagnostic, Inline, ScopeDoc, World } from './types.ts';
 
 /** Named colors. The view maps each to a hex value. */
@@ -15,6 +16,8 @@ const VALUES: Record<string, string[]> = {
   layout: ['flow', 'grid', 'row', 'column'],
   dir: ['down', 'right'],
   border: ['solid', 'dashed', 'none'],
+  state: FIGURE_STATES,
+  figure: [...Object.keys(FIGURES), 'none'],
 };
 const EDGE_VALUES: Record<string, string[]> = { style: ['solid', 'dashed', 'dotted'] };
 const NODE_ATTRS = ['color', 'hue', 'open', 'mono', 'src', 'link', ...Object.keys(VALUES)];
@@ -59,6 +62,8 @@ export function lint(doc: ScopeDoc, src: string): Diagnostic[] {
   for (const w of doc.worlds) {
     for (const n of w.nodes) {
       if (n.idx) attrs(n.attrs, n.line, NODE_ATTRS, VALUES);
+      if (n.attrs.state && !n.style.figure) warn(n.line, `"state" has no effect: a ${n.kind} has no figure`);
+      else if (n.attrs.state && n.children.length) warn(n.line, `"state" has no effect: a box with boxes inside shows those, not its figure`);
       for (const p of n.note ?? []) eachInline([{ t: 'para', c: p, line: n.line }], (c) => refs(c, n.line, w));
     }
     for (const e of w.edges) attrs(e.attrs, e.line, EDGE_ATTRS, EDGE_VALUES);

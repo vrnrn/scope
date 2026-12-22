@@ -1,4 +1,5 @@
 import type { Attrs, Diagnostic, Edge, EdgeArrow, Inline, ScopeNode, Tour, World } from './types.ts';
+import { FIGURE_OF_WORD } from './figures.ts';
 import { DEFAULT_STYLE, KINDS, KIND_ALIASES, applyStyle, type KindDef } from './kinds.ts';
 import { parseInline, inlineText } from './inline.ts';
 
@@ -37,7 +38,9 @@ export function parseWorld(title: string, attrs: Attrs, body: SrcLine[], start: 
   }
 
   const isKind = (w: string) => w in KINDS || w in KIND_ALIASES || w in declaredKinds;
-  const canonKind = (w: string) => KIND_ALIASES[w] ?? w;
+  /** the kinds that came with figures (0.5): a document that already declared one of them keeps its own */
+  const givesWay = (w: string) => w in declaredKinds && !!KINDS[KIND_ALIASES[w] ?? w]?.figure && (KIND_ALIASES[w] ?? w) !== 'queue';
+  const canonKind = (w: string) => (givesWay(w) ? w : (KIND_ALIASES[w] ?? w));
 
   const root: ScopeNode = mkNode(0, '', '', 'world', title, null, [], {}, -1, 0, start);
   nodes.push(root);
@@ -46,6 +49,8 @@ export function parseWorld(title: string, attrs: Attrs, body: SrcLine[], start: 
   let lastNode = -1; // node that receives notes
   let lastNoteIndent = -1;
   let notes: Map<number, string[]> = new Map();
+  /** `topic` and `stream` are queues that are drawn differently */
+  const wordFigure = new Map<number, string>();
   let curTour: RawTour | null = null;
   let tourIndent = -1;
 
@@ -175,6 +180,7 @@ export function parseWorld(title: string, attrs: Attrs, body: SrcLine[], start: 
         line,
       );
       n.mount = parsed.mount;
+      if (parsed.figure) wordFigure.set(idx, parsed.figure);
       nodes.push(n);
       p.children.push(idx);
     }
@@ -200,8 +206,9 @@ export function parseWorld(title: string, attrs: Attrs, body: SrcLine[], start: 
   for (const n of nodes) {
     let s = { ...DEFAULT_STYLE };
     const builtin = KINDS[n.kind];
-    if (builtin) s = applyStyle(s, builtin);
     const dk = declaredKinds[n.kind];
+    if (builtin && !givesWay(n.kind)) s = applyStyle(s, builtin);
+    if (wordFigure.has(n.idx)) s.figure = wordFigure.get(n.idx)!;
     if (dk) s = applyStyle(s, dk);
     if (styleByKind[n.kind]) s = applyStyle(s, styleByKind[n.kind]);
     for (const t of n.tags) if (styleByTag[t]) s = applyStyle(s, styleByTag[t]);
@@ -380,6 +387,8 @@ type ParsedNode = {
   tags: string[];
   attrs: Attrs;
   mount: string | null;
+  /** the figure its kind word asks for, where that is not the one of its kind */
+  figure: string | null;
 };
 
 export function parseNodeLine(
@@ -391,6 +400,7 @@ export function parseNodeLine(
   if (!m) return null;
   let kind = 'box';
   let explicitKind = false;
+  let figure: string | null = null;
   let rest = s.slice(m[0].length);
   let id = m[0];
   if (isKind(m[0])) {
@@ -399,6 +409,7 @@ export function parseNodeLine(
     if (m2) {
       kind = canonKind(m[0]);
       explicitKind = true;
+      figure = FIGURE_OF_WORD[m[0]] ?? null;
       id = m2[0];
       rest = r2.slice(m2[0].length);
     }
@@ -449,7 +460,7 @@ export function parseNodeLine(
       return null;
     }
   }
-  return { kind, explicitKind, id, label, signature, tags, attrs, mount };
+  return { kind, explicitKind, id, label, signature, tags, attrs, mount, figure };
 }
 
 /** A double-quoted string starting at s[0]; `\\"` and `\\\\` are escapes. */

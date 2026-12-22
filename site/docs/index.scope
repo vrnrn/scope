@@ -62,6 +62,7 @@ zoom (click the diagram first, so the page keeps scrolling otherwise). Press
 | install the tools and write a first document | [Getting started](getting-started.scope) |
 | write prose: lists, tables, callouts, code, footnotes | [Writing documents](writing.scope) |
 | draw worlds: nodes, notes, edges, statuses, tours | [Worlds and diagrams](worlds.scope) |
+| show a cache, a queue or a circuit breaker at work | [Concepts that show how they work](concepts.scope) |
 | know what readers can do in a diagram | [The viewer](viewer.scope) |
 | build pages and sites, check in CI, map a repository | [Command line](cli.scope) |
 | edit with a live preview | [VS Code](vscode.scope) |

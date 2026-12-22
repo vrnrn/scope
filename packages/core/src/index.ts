@@ -6,6 +6,7 @@ export { parseWorld, resolveRef, slug, indentOf } from './world.ts';
 export { layoutWorld, liftPair, METRICS, type NodeLayout, type WorldLayout, type Route } from './layout.ts';
 export { approxMeasure, wrap, type Measurer } from './measure.ts';
 export { KINDS, KIND_ALIASES } from './kinds.ts';
+export { FIGURES, FIGURE_OF_WORD, FIGURE_STATES, type FigureInfo, type FigureState } from './figures.ts';
 export { expandMounts, sourceOf, type MountHost, type Expanded, type MountProblem, type MountedLine } from './mount.ts';
 
 import type { World } from './types.ts';

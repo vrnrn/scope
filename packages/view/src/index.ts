@@ -3,6 +3,7 @@ export { ScopeDocumentView, type DocumentOptions } from './document.ts';
 export { ScopeViewElement, defineElement } from './element.ts';
 export { injectStyles, CSS } from './styles.ts';
 export { LIGHT, DARK, HUES, type Theme } from './theme.ts';
+export { FIGURE_HUES } from './figures.ts';
 export { Space, flightPath, type Camera } from './space.ts';
 export * from '@scope/core';
 

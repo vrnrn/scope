@@ -79,6 +79,8 @@ export type ScopeNode = {
 export type NodeStyle = {
   hue: string; // color token or hex
   shape: string;
+  /** the concept drawn inside the box (see figures.ts); null for a plain one */
+  figure: string | null;
   layout: string | null; // null = auto
   dir: 'down' | 'right' | null;
   open: boolean;

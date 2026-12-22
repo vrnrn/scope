@@ -2,7 +2,7 @@
   "name": "scope-vscode",
   "displayName": "Scope Diagrams",
   "description": "Architecture diagrams you can zoom into, written as plain text. A live preview that follows your cursor, click to source, outline, diagnostics, and diagrams in Markdown.",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "vrnrn",
   "icon": "icon.png",
   "license": "MIT",
@@ -170,8 +170,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
-    "@scope/core": "0.4.0",
-    "@scope/view": "0.4.0",
+    "@scope/core": "0.5.0",
+    "@scope/view": "0.5.0",
     "@types/vscode": "^1.90.0",
     "@vscode/vsce": "^4.1.1",
     "vscode-oniguruma": "^2.0.1",

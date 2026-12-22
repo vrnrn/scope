@@ -93,11 +93,15 @@ If you cannot look at it, say that you have not seen it rendered.
    says how: `->` call, `~>` event, `=>` data, `--` association.
 4. **Say what is real.** Give code-backed nodes `{src: "../src/file.ts:42"}`, relative to the
    document. In design docs mark parts `{status: planned | new | changed | deprecated}`.
-5. **Tours follow a request.** One request or job from the outside in, four to eight steps, with
+5. **Name the mechanism.** A cache, load balancer, circuit breaker, retry, saga or lock has its own
+   kind that draws how it behaves (`cache sessions "Sessions"`; the list is in
+   `references/format.md`). Add `{state: busy | failing}` only when the document is about that
+   situation, such as an incident or a bottleneck.
+6. **Tours follow a request.** One request or job from the outside in, four to eight steps, with
    edge steps (`web -> api  caption`) for the hand-offs.
-6. **Ids are permanent.** To rename something, change its label (`service api "Public API"`).
+7. **Ids are permanent.** To rename something, change its label (`service api "Public API"`).
    Give every world an explicit `{id: …}`.
-7. **Front matter on every page.** `title` and a one-line `description`; `status` for design docs.
+8. **Front matter on every page.** `title` and a one-line `description`; `status` for design docs.
 
 ## Handing it over
 

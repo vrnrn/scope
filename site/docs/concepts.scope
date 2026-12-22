@@ -1,0 +1,157 @@
+---
+title: Concepts that show how they work
+description: Queues, caches, circuit breakers and 21 more, drawn by what they do. Set one to calm, busy or failing.
+order: 3.5
+---
+
+A queue is not a rectangle with the word "queue" in it. Things go in, wait, and come
+out. Scope has 24 kinds that draw the thing itself:
+
+::: Checkout {id: shop, dir: right}
+gateway api "API gateway"
+balancer orders "Order servers"
+cache sessions "Sessions"
+breaker cards "Card payments" {state: failing}
+  > Opens after three failed calls. Orders are kept and charged later.
+queue later "To charge later" {state: busy}
+api -> orders
+orders -> sessions "read"
+orders -> cards "charge"
+cards ~> later "keep"
+
+tour outage "The card provider is down"
+  api -> orders     An order comes in as usual.
+  orders -> cards   The order server tries to charge the card.
+  cards             The breaker is open, so the call turns back at once.
+  later             The charge waits in the queue until the provider is back.
+:::
+
+**Point at a box** and it starts to move. **Click it** and the panel says what it does,
+with buttons to see it calm, busy or failing. During a [tour](worlds.scope#tours) the boxes of the
+current step move. Everything else stands still, so a large map stays calm.
+
+## Writing one
+
+Write the kind first, like any other box. `state` sets how it is drawn:
+
+```scope
+cache sessions "Sessions"
+queue jobs "Jobs" {state: busy}
+breaker cards "Card payments" {state: failing}
+```
+
+A state is `calm` (the default), `busy` or `failing`. Use it to describe the situation your
+document is about: an outage, a sale, a bottleneck.
+
+The same marks mean the same thing in every picture:
+
+| Mark | Means |
+|:---|:---|
+| blue dot | a request |
+| orange block | work that waits |
+| green | done, or safely kept |
+| red | failed or lost |
+| dashed | not there |
+
+## Queues and events
+
+::: Queues and events {id: messaging, layout: grid}
+queue queue1 "Jobs"
+topic topic1 "Order placed"
+stream stream1 "Clicks"
+batch batch1 "Invoices"
+scheduler scheduler1 "Nightly report"
+:::
+
+| Kind | Shows | `calm` | `busy` | `failing` |
+|:---|:---|:---|:---|:---|
+| `queue` | Holds work until a worker is free. | The worker keeps up. | Work arrives faster than it is done, so it waits. | The worker stopped. The queue is full and new work is turned away. |
+| `topic` | Copies every message to each subscriber. | Every subscriber gets its own copy. | One subscriber is slow. Its copies wait; the others are not held up. | One subscriber is down. Its copies pile up until it returns. |
+| `stream` | Keeps messages in order. Each reader remembers its own place. | Both readers are near the end. | One reader has fallen behind the other. | A reader fell so far behind that what it needs is deleted. |
+| `batch` | Collects items and sends them together. | A full batch leaves as one. | Batches fill and leave without a pause. | One bad item sends the whole batch back. |
+| `scheduler`, `cron` | Starts work at set times. | Each run ends well before the next. | Runs take as long as the gap between them. | A run was missed. |
+
+## Data
+
+::: Data {id: data, layout: grid}
+cache cache1 "Sessions"
+replicas replicas1 "Orders, copied"
+shards shards1 "Customers, split"
+quorum quorum1 "Cluster state"
+lock lock1 "Stock lock"
+:::
+
+| Kind | Shows | `calm` | `busy` | `failing` |
+|:---|:---|:---|:---|:---|
+| `cache` | Keeps answers close, so the store is asked less often. | Nearly every answer comes from the cache. | Some requests miss and go all the way to the store. | The cache is empty. Every request lands on the store. |
+| `replicas` | Copies one leader’s data to followers. | The followers have everything the leader has. | One follower lags. Reading from it gives old data. | The leader is gone. A follower takes over. |
+| `shards` | Splits data by key, so no one store holds it all. | The keys are spread evenly. | One popular key makes its shard hot. | One shard is lost, and its keys with it. The rest still answer. |
+| `quorum`, `consensus` | A write counts once most nodes agree. | All five agree. | Two are slow. Three are enough. | Only two answer. That is no majority, so nothing is written. |
+| `lock`, `mutex` | Lets one holder in at a time. | Free, or held for a moment. | One holds it and the others wait their turn. | The holder died. The others wait for the lock to expire. |
+
+## Traffic
+
+::: Traffic {id: traffic, layout: grid}
+balancer balancer1 "Web servers"
+gateway gateway1 "API gateway"
+cdn cdn1 "Images"
+socket socket1 "Live chat"
+rollout rollout1 "New checkout"
+:::
+
+| Kind | Shows | `calm` | `busy` | `failing` |
+|:---|:---|:---|:---|:---|
+| `balancer`, `lb`, `loadbalancer` | Spreads requests over equal copies. | Each request goes to the next copy. | All the copies are close to full. | One copy is down. The others carry its share. |
+| `gateway` | The one way in: checks each request and sends it to the right service. | Requests are checked and routed. | Some requests fail the check and are turned back. | The gateway is down, so nothing behind it can be reached. |
+| `cdn` | Serves copies from places near the user. | Users are served nearby. The origin rests. | New content: each place fetches it from the origin once. | The origin is down. The nearby copies keep answering. |
+| `socket`, `websocket` | A connection that stays open in both directions. | Either side can speak at any time. | Messages stream both ways at once. | The line dropped. The client tries to connect again. |
+| `rollout`, `canary` | Moves traffic to a new version a little at a time. | A small share tries the new version. | It looks good, so half the traffic moves over. | The new version fails. All traffic goes back to the old one. |
+
+## Staying up
+
+::: Staying up {id: resilience, layout: grid}
+breaker breaker1 "Card payments"
+retry retry1 "Webhooks"
+limiter limiter1 "Per customer"
+dedupe dedupe1 "Same order twice"
+:::
+
+| Kind | Shows | `calm` | `busy` | `failing` |
+|:---|:---|:---|:---|:---|
+| `breaker` | Stops calling a service that keeps failing. | Closed: requests pass through. | Still closed, but counting failures. | Open: requests turn back at once and the service can recover. |
+| `retry` | Tries again, waiting longer each time. | The first try works. | Two tries fail, the third works. Each wait is longer than the last. | Every try failed, so the request is set aside. |
+| `limiter`, `ratelimiter` | Lets a request through only if there is a token for it. | There are tokens to spare. | Tokens go as fast as they arrive. | No tokens left. Requests are turned away. |
+| `dedupe` | Remembers what it has seen, so a repeat does nothing. | Each request is new and passes. | Repeats are dropped. The work happens once. | It forgot what it saw, so repeats get through. |
+
+## Work
+
+::: Work {id: work, layout: grid}
+fanout fanout1 "Search"
+pipeline pipeline1 "Video upload"
+pool pool1 "Connections"
+saga saga1 "Book a trip"
+scaler scaler1 "Workers"
+:::
+
+| Kind | Shows | `calm` | `busy` | `failing` |
+|:---|:---|:---|:---|:---|
+| `fanout` | Splits one request into parts and joins the answers. | The parts run side by side and finish together. | The answer waits for the slowest part. | One part is lost, so the answer never completes. |
+| `pipeline` | Passes work through stages, one after the other. | Every stage keeps pace. | The slowest stage sets the pace. Work piles up before it. | One stage stopped. Everything after it runs dry. |
+| `pool` | A fixed number of workers or connections, used again and again. | There is always a free one. | Nearly all are taken. | None is given back, so everyone waits. |
+| `saga` | A change in several steps that can each be undone. | Every step succeeds. | A step is waiting. The ones before it already happened. | A step failed. The earlier ones are undone in reverse. |
+| `scaler`, `autoscaler` | Adds copies as load rises and removes them as it falls. | Little load, few copies. | Load rises and copies are added. | Every copy it may add is in use, and load still rises. |
+
+## Your own boxes
+
+Any box can borrow a picture, and any of these can drop it:
+
+```scope
+service search "Search" {figure: fanout}   // a service, drawn as a fan-out
+queue jobs "Jobs" {figure: none}           // the plain orange pipe
+kind outbox { color: orange, figure: queue } // a kind of your own
+```
+
+`figure` takes any kind from this page, with `pubsub` for `topic` and `log` for `stream`.
+Setting a `shape` also replaces the picture. A box with other boxes inside shows those instead.
+
+If a document already declares a kind with one of these names (`kind cache { … }`), its own look wins.

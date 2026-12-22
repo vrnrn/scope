@@ -107,6 +107,8 @@ Table: World lines.
 | `dir` | `down` `right` |
 | `open` | `true` |
 | `status` | `planned` `new` `changed` `deprecated` |
+| `state` | `calm` `busy` `failing` |
+| `figure` | a [concept](concepts.scope), or `none` |
 | `src` | `path` or `path:line` |
 | `link` | `https://…` |
 
@@ -126,6 +128,27 @@ Table: Attributes.
 | `actor` | `person` |
 | `external` | `ext` |
 | `ui` | `app`, `client` |
+| `batch` |  |
+| `scheduler` | `cron` |
+| `cache` |  |
+| `replicas` |  |
+| `shards` |  |
+| `quorum` | `consensus` |
+| `lock` | `mutex` |
+| `balancer` | `lb`, `loadbalancer` |
+| `gateway` |  |
+| `cdn` |  |
+| `socket` | `websocket` |
+| `rollout` | `canary` |
+| `breaker` |  |
+| `retry` |  |
+| `limiter` | `ratelimiter` |
+| `dedupe` |  |
+| `fanout` |  |
+| `pipeline` |  |
+| `pool` |  |
+| `saga` |  |
+| `scaler` | `autoscaler` |
 | `group`, `box` | |
 
 Table: Built-in kinds.

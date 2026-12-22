@@ -90,7 +90,7 @@ code { font: 0.88em var(--mono); }
 
 .dive { position: relative; height: 760svh; background: var(--water); }
 .stage { position: sticky; top: 0; height: 100svh; min-height: 520px; overflow: hidden; }
-.map, .preview, .page .scope-viewer {
+.map, .preview, .gallery, .page .scope-viewer {
   --scope-bg: var(--water); --scope-fg: var(--ink); --scope-muted: var(--soft); --scope-edge: var(--road); --scope-accent: var(--water-deep); --scope-font: var(--sans); --scope-mono: var(--mono); --scope-tint: var(--tint); }
 .map, .map.scope-viewer { position: absolute; inset: 0; border-radius: 0; box-shadow: none; pointer-events: none; }
 .map .scope-crumbs, .map .scope-hint { display: none; }
@@ -145,6 +145,13 @@ code { font: 0.88em var(--mono); }
 .problems.bad { color: var(--pin); font-weight: 600; }
 .preview.scope-viewer { position: relative; min-width: 0; border-radius: 0; box-shadow: none; }
 .preview .scope-hint { display: none; }
+
+.gallery.scope-viewer { position: relative; height: min(700px, 82svh); min-height: 520px; border-radius: 18px; box-shadow: none; }
+.gallery .scope-hint, .gallery .scope-crumbs { display: none; }
+.states { display: inline-flex; gap: 4px; margin-top: 22px; padding: 4px; border-radius: 12px; background: var(--well); }
+.states button { padding: 8px 18px; border: 0; border-radius: 9px; background: none; color: var(--soft); font: 600 16px/1.4 var(--sans); cursor: pointer; }
+.states button:hover { color: var(--ink); }
+.states button[aria-pressed="true"] { background: var(--paper); color: var(--ink); }
 
 .page { border-radius: 18px; }
 .part .page.scope-doc { --scope-paper: var(--paper); --scope-fg: var(--ink); --scope-muted: var(--soft); --scope-line: var(--line); --scope-accent: var(--water-deep); --scope-font: var(--sans); --scope-mono: var(--mono); --scope-code: var(--well); font-size: 18px; }

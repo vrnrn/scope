@@ -24,6 +24,8 @@ export type NodeLayout = {
   sig: string | null;
   noteLines: string[];
   container: boolean;
+  /** height of the figure at the top of a leaf (METRICS.figW wide), 0 without one */
+  figH: number;
 };
 
 export type Route = { from: number; to: number; pts: number[]; count: number };
@@ -54,6 +56,11 @@ export const METRICS = {
   laneInset: 20,
   gridGap: 22,
   maxScale: 0.42,
+  /** the figure of a concept, and the space above and below it */
+  figW: 140,
+  figH: 51,
+  figTop: 11,
+  figGap: 5,
 };
 
 const M = METRICS;
@@ -109,6 +116,8 @@ export function layoutWorld(world: World, measure: Measurer = approxMeasure, opt
       const sigW = n.signature ? measure(n.signature, M.sig, false, true) : 0;
       let w = Math.max(clamp(lw + 2 * M.pad, M.minLeafW, M.maxLeafW), Math.min(sigW + 2 * M.pad, M.maxNoteW));
       if (n.noteText) w = Math.max(w, Math.min(M.maxNoteW, 150 + Math.sqrt(n.noteText.length) * 6));
+      const figH = n.style.figure ? M.figH : 0;
+      if (figH) w = Math.max(w, M.figW + 2 * M.pad);
       const inner = w - 2 * M.pad;
       const labelLines = wrap(n.label, inner, M.label, measure, true, mono);
       const sig = n.signature && fitLine(n.signature, inner, M.sig, measure);
@@ -116,12 +125,13 @@ export function layoutWorld(world: World, measure: Measurer = approxMeasure, opt
       let h = M.pad * 2 + labelLines.length * M.label * M.labelLH;
       if (sig) h += M.sig * 1.5;
       if (noteLines.length) h += 6 + noteLines.length * M.note * M.noteLH;
-      h = Math.max(h, n.style.shape === 'person' ? 64 : n.style.shape === 'cylinder' ? 62 : 46);
-      if (n.style.shape === 'cylinder') h += 10;
-      if (n.style.shape === 'pipe') w += 16;
+      if (figH) h += M.figTop + figH + M.figGap - M.pad;
+      else h = Math.max(h, n.style.shape === 'person' ? 64 : n.style.shape === 'cylinder' ? 62 : 46);
+      if (!figH && n.style.shape === 'cylinder') h += 10;
+      if (!figH && n.style.shape === 'pipe') w += 16;
       nodes[i] = {
         x: 0, y: 0, w, h, ix: 0, iy: 0, s: 1, cw: 0, ch: 0, headerH: 0,
-        labelLines, sig, noteLines, container: false,
+        labelLines, sig, noteLines, container: false, figH,
       };
       continue;
     }
@@ -185,7 +195,7 @@ export function layoutWorld(world: World, measure: Measurer = approxMeasure, opt
     if (isRoot) {
       nodes[i] = {
         x: 0, y: 0, w: cw, h: ch, ix: 0, iy: 0, s: 1, cw, ch, headerH: 0,
-        labelLines: [n.label], sig: null, noteLines: [], container: true,
+        labelLines: [n.label], sig: null, noteLines: [], container: true, figH: 0,
       };
       continue;
     }
@@ -211,7 +221,7 @@ export function layoutWorld(world: World, measure: Measurer = approxMeasure, opt
     nodes[i] = {
       x: 0, y: 0, w: W, h: H,
       ix: (W - iw) / 2, iy: headerH + M.ipad, s, cw, ch, headerH,
-      labelLines, sig: n.signature, noteLines, container: true,
+      labelLines, sig: n.signature, noteLines, container: true, figH: 0,
     };
   }
 

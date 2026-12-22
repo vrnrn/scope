@@ -79,6 +79,7 @@
     orange: '#dcb23c', // queue
     pink: '#e2664f', // actor
   });
+  Object.assign(Scope.FIGURE_HUES, { request: '#2b7fb8', waiting: '#dda422', done: '#5f9e4a', lost: '#d9503a' });
 
   // ------------------------------------------------------------ the dive: scroll position is the camera
 
@@ -195,6 +196,33 @@
     root.dataset.ready = ''; // gives the dive its full height, which the camera is read from
     again();
   }
+
+  // ------------------------------------------------------------ concepts: one switch for the state of all of them
+
+  const gallery = document.getElementById('gallery');
+  const states = [...document.querySelectorAll('#states button')];
+  const CONCEPTS = [
+    ['queue', 'Jobs'], ['topic', 'Order placed'], ['cache', 'Sessions'], ['balancer', 'Web servers'],
+    ['breaker', 'Card payments'], ['retry', 'Webhooks'], ['limiter', 'Per customer'], ['shards', 'Customers'],
+    ['pool', 'Connections'], ['saga', 'Book a trip'], ['quorum', 'Cluster state'], ['rollout', 'New checkout'],
+  ];
+  let shown = null;
+  const show = (state) => {
+    for (const b of states) b.setAttribute('aria-pressed', String(b.dataset.state === state));
+    const lines = CONCEPTS.map(([kind, label]) => `${kind} ${kind}1 "${label}" {state: ${state}}`);
+    const world = Scope.parse(`::: Concepts {id: concepts, layout: grid}\n${lines.join('\n')}\n:::`).worlds[0];
+    if (shown) shown.setWorld(world);
+    else {
+      shown = new Scope.WorldViewer(gallery, world, { theme: 'auto', wheel: 'gentle' });
+      viewers.push(shown);
+    }
+  };
+  for (const b of states) b.addEventListener('click', () => show(b.dataset.state));
+  new IntersectionObserver((entries, io) => {
+    if (!entries.some((e) => e.isIntersecting)) return;
+    io.disconnect();
+    if (!shown) show('calm');
+  }, { rootMargin: '400px 0px' }).observe(gallery);
 
   // ------------------------------------------------------------ a document, as a reader sees it
 

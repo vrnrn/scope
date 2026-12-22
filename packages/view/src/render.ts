@@ -1,4 +1,5 @@
 import { METRICS as M, type Edge, type NodeLayout, type ScopeNode, type WorldLayout } from '@scope/core';
+import { drawFigure, hasFigure } from './figures.ts';
 import { Space, smoothstep, type Camera, type Xf } from './space.ts';
 import { paintFor, type Theme } from './theme.ts';
 import { Router, type Piece } from './route.ts';
@@ -32,6 +33,10 @@ export type FrameState = {
   flow: { from: number; to: number } | null;
   /** ms clock that drives animations */
   time: number;
+  /** figures that move: node → when it started, on the same clock */
+  live?: Map<number, number>;
+  /** states a reader is trying out, in place of the ones the document gives */
+  states?: Map<number, string>;
   /** top left corner of the view that the breadcrumbs cover: headings make way for them */
   veil?: { w: number; h: number };
 };
@@ -381,13 +386,14 @@ export class Renderer {
     const status = STATUS[n.attrs.status ?? ''] ? n.attrs.status : null;
     ctx.globalAlpha = alpha * (dimmed ? 0.35 : 1) * (status === 'planned' ? 0.72 : 1);
 
-    const shape = L.container && n.style.shape !== 'cylinder' ? 'box' : n.style.shape;
+    const figA = L.figH ? smoothstep(26, 40, M.figW * k) : 0;
+    const shape = L.figH || (L.container && n.style.shape !== 'cylinder') ? 'box' : n.style.shape;
     const r = Math.min(shape === 'round' ? 12 * k : (L.container ? 9 : 7) * k, h / 2, w / 2);
     const group = n.style.border === 'none';
 
     // body
     this.shapePath(shape, x, y, w, h, r);
-    ctx.fillStyle = group ? (theme.dark ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.022)') : L.container ? paint.inner : paint.fill;
+    ctx.fillStyle = group ? (theme.dark ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.022)') : L.container || L.figH ? paint.inner : paint.fill;
     ctx.fill();
     if (L.container && !group && w > 30) {
       // header band
@@ -412,6 +418,18 @@ export class Renderer {
     if (w < 10) {
       ctx.globalAlpha = 1;
       return;
+    }
+
+    if (figA > 0 && hasFigure(n.style.figure)) {
+      const was = ctx.globalAlpha;
+      ctx.globalAlpha = was * figA;
+      const started = st.live?.get(n.idx);
+      // it moves to the side with the name
+      const detail = this.detailAt(L, k);
+      const left = (M.pad - 3) * k;
+      const mid = (w - M.figW * k) / 2;
+      drawFigure(ctx, n.style.figure, st.states?.get(n.idx) ?? n.attrs.state, theme, x + left + (mid - left) * (1 - detail), y + M.figTop * k, M.figW * k, started === undefined ? null : st.time - started);
+      ctx.globalAlpha = was;
     }
 
     // text
@@ -465,10 +483,14 @@ export class Renderer {
         const lh = px * M.labelLH;
         const left = Math.max(pad, Math.min(5, w * 0.06));
         // centred while it stands alone; it moves up as the detail below it becomes readable
-        const detail = L.sig ? smoothstep(4.5, 6.5, M.sig * k) : L.noteLines.length ? smoothstep(4.6, 6.8, M.note * k) : 0;
-        const lip = n.style.shape === 'cylinder' ? 5 * k : 0;
-        const mid = y + (h - L.labelLines.length * lh) / 2 + (lh - px) / 2 + lip;
-        let ty = mid + (y + pad - mid) * detail;
+        const detail = this.detailAt(L, k);
+        const lip = shape === 'cylinder' ? 5 * k : 0;
+        // below the figure, once that shows
+        const top = L.figH ? (M.figTop + L.figH + M.figGap) * k * figA : 0;
+        const strip = top ? h - top - pad * 0.6 * figA : h;
+        const alone = y + top + (strip - L.labelLines.length * lh) / 2 + (lh - px) / 2 + lip;
+        const above = y + (top ? top : pad);
+        let ty = alone + (above - alone) * detail;
         const first = ty;
         // a name drawn larger than its box allows for leaves no room for the figure beside it
         const icon = n.style.shape === 'person' && (px <= lpx || this.text.width(L.labelLines[0], px, true, mono) + px * 1.05 < w - 5) ? px * 1.05 : 0;
@@ -509,13 +531,19 @@ export class Renderer {
     ctx.globalAlpha = 1;
   }
 
+  /** 0..1: how far a leaf has opened to show what is below its name. */
+  private detailAt(L: NodeLayout, k: number): number {
+    return L.sig ? smoothstep(4.5, 6.5, M.sig * k) : L.noteLines.length ? smoothstep(4.6, 6.8, M.note * k) : 0;
+  }
+
   /** The size a box's name is drawn at: its own, or up to a readable one where the box has the room. */
   private namePx(n: ScopeNode, L: NodeLayout, w: number, k: number): number {
     const own = M.label * k;
     if (own >= NAME_PX) return own;
     let unit = 0;
     for (const line of L.labelLines) unit = Math.max(unit, this.text.width(line, NAME_PX, true, n.style.mono) / NAME_PX);
-    const room = L.container ? L.headerH * k * 0.72 : (L.h * k * 0.8) / (L.labelLines.length * M.labelLH);
+    const free = L.figH && M.figW * k > 33 ? L.h - M.figTop - L.figH - M.figGap + 2 : L.h * 0.8;
+    const room = L.container ? L.headerH * k * 0.72 : (free * k) / (L.labelLines.length * M.labelLH);
     return Math.max(own, NAME_MIN, Math.min(NAME_PX, room, (w - 6) / Math.max(unit, 0.1)));
   }
 

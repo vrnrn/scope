@@ -155,18 +155,51 @@ containment**; `//` starts a comment line.
 | `class` | `type`, `struct` | amber |
 | `fn` | `function`, `method`, `func` | monospace, rounded |
 | `store` | `db`, `database` | green cylinder |
-| `queue` | `topic`, `stream` | orange pipe |
+| `queue` | `topic`, `stream` | orange, drawn with its contents |
 | `actor` | `person` | pink person |
 | `external` | `ext` | gray, dashed |
 | `ui` | `app`, `client` | cyan |
 | `group` | | soft region, no border |
 | `box` | | plain |
 
+Concepts are kinds that draw how they behave. Use one when the box *is* that thing; a plain
+`service` or `store` is right for everything else.
+
+| kind | aliases | use it for |
+|---|---|---|
+| `batch` |  | Collects items and sends them together. |
+| `scheduler` | `cron` | Starts work at set times. |
+| `cache` |  | Keeps answers close, so the store is asked less often. |
+| `replicas` |  | Copies one leader’s data to followers. |
+| `shards` |  | Splits data by key, so no one store holds it all. |
+| `quorum` | `consensus` | A write counts once most nodes agree. |
+| `lock` | `mutex` | Lets one holder in at a time. |
+| `balancer` | `lb`, `loadbalancer` | Spreads requests over equal copies. |
+| `gateway` |  | The one way in: checks each request and sends it to the right service. |
+| `cdn` |  | Serves copies from places near the user. |
+| `socket` | `websocket` | A connection that stays open in both directions. |
+| `rollout` | `canary` | Moves traffic to a new version a little at a time. |
+| `breaker` |  | Stops calling a service that keeps failing. |
+| `retry` |  | Tries again, waiting longer each time. |
+| `limiter` | `ratelimiter` | Lets a request through only if there is a token for it. |
+| `dedupe` |  | Remembers what it has seen, so a repeat does nothing. |
+| `fanout` |  | Splits one request into parts and joins the answers. |
+| `pipeline` |  | Passes work through stages, one after the other. |
+| `pool` |  | A fixed number of workers or connections, used again and again. |
+| `saga` |  | A change in several steps that can each be undone. |
+| `scaler` | `autoscaler` | Adds copies as load rises and removes them as it falls. |
+
+`queue`, `topic` (copies to subscribers) and `stream` (an ordered log) draw themselves too.
+`{state: busy}` or `{state: failing}` shows a concept under load or broken (default `calm`).
+A concept with boxes inside shows the boxes instead of its picture.
+
 Node attributes:
 
 | attr | values |
 |---|---|
 | `status` | `planned` (dashed) · `new` · `changed` · `deprecated` (struck through); badge + legend |
+| `state` | `calm` `busy` `failing`: how a concept is drawn |
+| `figure` | a concept's name (`pubsub` for `topic`, `log` for `stream`), or `none` |
 | `src` | `"path"` or `"path:line"`, relative to the document; "Open source" in VS Code |
 | `link` | a URL, offered in the inspector |
 | `color` | `indigo` `blue` `sky` `violet` `purple` `teal` `emerald` `green` `lime` `slate` `gray` `neutral` `amber` `yellow` `orange` `red` `rose` `pink` `cyan`, or `#rrggbb` |

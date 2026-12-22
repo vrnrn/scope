@@ -335,7 +335,7 @@
     },
     "node-line": {
       "name": "meta.node.scope",
-      "begin": "^\\s*(?:\\b(system|service|svc|server|agent|module|mod|package|pkg|file|class|type|struct|fn|function|method|func|store|db|database|queue|topic|stream|actor|person|external|ext|ui|app|client|group|box)\\s+(?=[A-Za-z_$])|([A-Za-z_$][\\w$-]*)\\s+(?=[A-Za-z_$]))?([A-Za-z_$][\\w$-]*)",
+      "begin": "^\\s*(?:\\b(system|service|svc|server|agent|module|mod|package|pkg|file|class|type|struct|fn|function|method|func|store|db|database|queue|topic|stream|actor|person|external|ext|ui|app|client|group|cache|replicas|shards|balancer|lb|loadbalancer|gateway|cdn|socket|websocket|breaker|retry|limiter|ratelimiter|dedupe|fanout|pool|batch|pipeline|saga|scheduler|cron|scaler|autoscaler|lock|mutex|quorum|consensus|rollout|canary|box)\\s+(?=[A-Za-z_$])|([A-Za-z_$][\\w$-]*)\\s+(?=[A-Za-z_$]))?([A-Za-z_$][\\w$-]*)",
       "end": "$",
       "beginCaptures": {
         "1": {
