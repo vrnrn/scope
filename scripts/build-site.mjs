@@ -126,6 +126,7 @@ export function buildSite({ quiet = false } = {}) {
     // frame-ancestors is ignored (with a console warning) when a policy is delivered by <meta>.
     '{{CSP_META}}': csp.replace(/; frame-ancestors [^;]*/, ''),
     '{{GZIP_KB}}': String(Math.round(gzipSync(source, { level: 9 }).length / 1024)),
+    '{{LIB}}': `/lib/scope.js?v=${short(source)}`, // browsers cache it for an hour: a new build is a new address
     '{{MIN_KB}}': String(Math.round(Buffer.byteLength(source) / 1024)),
   };
   const fill = (text) => text.replace(/\{\{[A-Z_]+\}\}/g, (k) => facts[k] ?? k);
