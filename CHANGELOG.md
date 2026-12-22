@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The VS Code extension has an icon.
+- The VS Code extension is on the Marketplace as **Scope Diagrams**, and has an icon.
 
 ## 0.3.0
 

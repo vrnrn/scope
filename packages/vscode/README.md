@@ -4,7 +4,9 @@ Scope is a plain-text document format for **infinitely nested, semantically zoom
 architecture diagrams**. You write the tree once — systems, services, modules, files, functions — and the
 zoom level decides what you see. This extension makes `.scope` files a first-class citizen in VS Code.
 
-> _Screenshot: editor on the left, live preview on the right, camera following the cursor into `verifyToken`._
+![One Scope diagram at three depths: the whole platform, a service opened up, and the functions inside it with their signatures and notes](https://raw.githubusercontent.com/vrnrn/scope/main/docs/images/hero-light.png)
+
+The format, examples and documentation are at [scope.vrnrn.com](https://scope.vrnrn.com).
 
 ## Features
 
@@ -17,8 +19,6 @@ zoom level decides what you see. This extension makes `.scope` files a first-cla
 - It follows your VS Code color theme (light, dark and high contrast), unless the document sets
   `theme: light` or `theme: dark` in its front matter.
 - Previews come back after a window reload.
-
-> _Screenshot: zooming from the platform overview down to a single function._
 
 ### Click to source, and source to preview
 
@@ -62,8 +62,6 @@ service api "API"
 store db "Postgres"
 ```
 ````
-
-> _Screenshot: a Scope fence in the Markdown preview._
 
 ### Export
 
