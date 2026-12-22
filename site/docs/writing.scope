@@ -293,7 +293,7 @@ somewhere else, framed on one node: a paragraph that is only `![[path]]`.
 | `![[world/path]]` | the named world, framed on that node |
 | `![[world/]]` | the whole world |
 | `\|Caption` | a caption (default: the node's label) |
-| `{height: 40}` | the height in percent of the window (default 42) |
+| `{height: 40}` | the height in percent of the window (default: as tall as needed, up to 42) |
 
 Table: Embedded view forms.
 

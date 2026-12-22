@@ -208,7 +208,7 @@ quotes, `#tags` and `{attributes}`. Lines that start with `>` under a node are i
 note — detail that becomes readable as you zoom in. Arrows draw edges:
 `->` a call, `~>` an event, `=>` a data flow, `--` an association.
 
-::: Shop {id: shop, height: 64}
+::: Shop {id: shop}
 actor customer "Customer"
   > Someone buying from the web store.
 

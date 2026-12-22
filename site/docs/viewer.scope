@@ -7,7 +7,7 @@ order: 4
 Every world on a page is a live viewer. It behaves the same in a built page, a
 documentation site, the VS Code preview and anywhere the library is embedded.
 
-::: Relay {id: relay, height: 60}
+::: Relay {id: relay}
 actor user "Customer"
   > A developer or an app calling the Relay API.
 system edge "Edge"

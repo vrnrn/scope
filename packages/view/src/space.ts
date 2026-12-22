@@ -120,6 +120,7 @@ export class Space {
   fitCamera(n: number, margin = 0.12): Camera {
     if (n === 0) {
       const L = this.layout.nodes[0];
+      margin *= 0.6; // nothing around the whole world to show
       const z = Math.min(this.vw / (L.cw * (1 + 2 * margin) || 1), this.vh / (L.ch * (1 + 2 * margin) || 1));
       return { anchor: 0, cx: L.cw / 2, cy: L.ch / 2, z };
     }

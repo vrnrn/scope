@@ -10,7 +10,7 @@ the camera anchors to a node instead of the origin, and the renderer draws only 
 can be read. This page is the short version of
 [docs/ARCHITECTURE.md](https://github.com/vrnrn/scope/blob/main/docs/ARCHITECTURE.md).
 
-::: The pipeline {id: pipe, dir: right, height: 52}
+::: The pipeline {id: pipe, dir: right}
 file text ".scope text"
 module core "@scope/core"
   > DOM-free. Runs in browsers, Node and workers.
@@ -99,7 +99,7 @@ jitter of canvas transforms entirely.
 The world below is thirty levels deep. Take its tour (press **t**): the last flight
 lands on a box about 10⁻¹² the size of the first, exactly.
 
-::: Thirty levels {id: deep, height: 48}
+::: Thirty levels {id: deep}
 module l1 "Level 1"
   > You are one level down. The camera is anchored here.
   module l2 "Level 2"

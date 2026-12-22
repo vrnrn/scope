@@ -12,6 +12,7 @@ export const VIEWER_CSS = /* css */ `
 }
 .scope-viewer.scope-dark { --scope-chrome: rgba(24,26,30,.88); --scope-chrome-line: rgba(255,255,255,.1);
   --vfg: var(--vfg); --vmuted: var(--vmuted); }
+.scope-viewer.gentle:not(.focused, :fullscreen) { touch-action: pan-y; }
 .scope-viewer.focused { box-shadow: 0 0 0 1.5px var(--scope-accent, #2563eb); }
 .scope-viewer:fullscreen { border-radius: 0; }
 .scope-canvas { display: block; position: absolute; inset: 0; }
@@ -116,7 +117,7 @@ export const VIEWER_CSS = /* css */ `
   background: var(--scope-chrome); box-shadow: 0 0 0 1px var(--scope-chrome-line), 0 8px 24px rgba(0,0,0,.16); opacity: 0; pointer-events: none;
   transition: .18s; max-width: calc(100% - 40px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--vfg); }
 .scope-toast.on { opacity: 1; transform: translate(-50%, 0); }
-@container (max-width: 560px) { .scope-inspector { top: auto; bottom: 52px; max-height: 46%; } }
+@container (max-width: 560px) { .scope-hint { bottom: 52px; } .scope-inspector { top: auto; bottom: 52px; max-height: 46%; } }
 .scope-viewer { container-type: size; }
 `;
 

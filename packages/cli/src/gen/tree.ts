@@ -129,7 +129,7 @@ export function buildTree(outlines: FileOutline[], pkgs: Pkg[], opts: TreeOption
     const n = gnode(p.app ? 'service' : 'module', dupe ? p.dir : p.name.replace(/^@[^/]+\//, ''), root, {
       label: dupe ? `${p.name} (${p.dir})` : p.name,
       path: p.dir,
-      note: [p.description, `\`${p.dir}/\``].filter(Boolean).join(' — '),
+      note: [p.description?.replace(/([^.!?…:])$/, '$1.'), `In \`${p.dir}/\`.`].filter(Boolean).join(' '),
     });
     dirs.set(p.dir, n);
     packages.push(n);

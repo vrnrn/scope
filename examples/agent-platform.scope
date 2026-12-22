@@ -13,7 +13,7 @@ Everything an agent does is written to the [[data.events|event log]].
 **Zoom into any box to see what is inside it.** Keep zooming — services open into
 modules, modules into files and functions, and functions reveal what they do.
 
-::: Relay platform {id: relay, height: 72}
+::: Relay platform {id: relay}
 actor user "Customer"
   > A developer or an end-user app calling the Relay API.
 ui console "Web console"

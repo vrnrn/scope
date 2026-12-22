@@ -103,7 +103,7 @@ export async function generate(repoDir: string, opts: GenOptions = {}): Promise<
   const packages = tree.packages.length;
 
   const summary = `${plural(outlines.length, 'source file')}${inPackages(packages)}; ${plural(functions, 'function')} and methods drawn.`;
-  tree.root.note = [tree.root.note, summary].filter(Boolean).join(' — ');
+  tree.root.note = [tree.root.note?.replace(/([^.!?…:])$/, '$1.'), summary].filter(Boolean).join(' ');
 
   const tour = entryTour(tree.root, tree.packages);
   const base = opts.srcBase === null ? null : resolve(opts.srcBase ?? '.');

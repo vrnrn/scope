@@ -128,7 +128,7 @@ Deep links: `page.html#heading-id`, `page.html#world`, `page.html#world/path.to.
 ```
 
 World attributes: `id` (default: slug of the title; always set one), `dir` (`down` | `right`),
-`height` (`vh`, default 62), `hidden` (`true`: not drawn in place, only through
+`height` (`vh`; default: as tall as needed, up to 62), `hidden` (`true`: not drawn in place, only through
 `![[id/…]]` views; a hidden world with no view is a warning). Inside, **indentation is
 containment**; `//` starts a comment line.
 

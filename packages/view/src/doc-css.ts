@@ -226,7 +226,7 @@ ${Object.entries(ICONS)
 .scope-doc .scope-world.scope-view { margin-top: 1.4em; margin-bottom: 1.8em; }
 .scope-doc .scope-print-img { display: none; }
 .scope-doc a.scope-ref { border-bottom: 1.5px dotted currentColor; text-decoration: none; font-weight: 500; }
-.scope-doc a.scope-ref::before { content: "◎ "; font-size: .78em; opacity: .7; }
+.scope-doc a.scope-ref::before { content: "◎\u00a0"; font-size: .78em; opacity: .7; }
 
 /* ---- diagnostics ---- */
 .scope-doc .scope-diagnostics { position: sticky; top: 0; z-index: 5; }

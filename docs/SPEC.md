@@ -284,7 +284,7 @@ optional attributes, and closed by a line that is exactly `:::`.
 
 World attributes: `id` (default: slug of title), `dir` (`down`|`right`,
 default direction for the top level), `height` (inline viewport height in
-`vh`, default 62), `hidden` (`true`: see below).
+`vh`; by default as tall as the diagram needs, up to 62), `hidden` (`true`: see below).
 
 A **hidden** world (`{hidden: true}`) is not drawn where it is written. It exists
 to be shown through embedded views (§1.7): `![[world/path]]`, or `![[path]]` after

@@ -204,9 +204,12 @@ export class Renderer {
     let focus = 0;
     for (const v of res.vis) {
       if (v.off || v.alpha < 0.6) continue;
-      if (v.x <= W / 2 && v.x + v.w >= W / 2 && v.y <= H / 2 && v.y + v.h >= H / 2 && (v.w > W * 0.3 || v.h > H * 0.3))
-        focus = v.node;
+      const most = space.layout.nodes[v.node].container ? 0.6 : 0.3;
+      if (v.x <= W / 2 && v.x + v.w >= W / 2 && v.y <= H / 2 && v.y + v.h >= H / 2 && (v.w > W * most || v.h > H * most)) focus = v.node;
     }
+    // a box you picked is what the view is about while it is large and in view
+    const pick = st.selected > 0 ? res.byNode.get(st.selected) : undefined;
+    if (pick && !pick.off && pick.alpha >= 0.6 && (pick.w > W * 0.3 || pick.h > H * 0.3) && pick.x + pick.w > 0 && pick.x < W && pick.y + pick.h > 0 && pick.y < H) focus = st.selected;
 
     // pass 2: containers, back to front (pre-order keeps nesting right)
     const ns = space.world.nodes;
@@ -215,7 +218,18 @@ export class Renderer {
 
     // pass 3: edges above container fills, below leaf boxes; context first, highlights last
     const edges = this.prepareEdges(res, st, focus);
+    const gaps = this.headerText(res, edges);
+    if (gaps.length) {
+      // an edge into a box from above passes its header: it breaks where the words are
+      const { ctx } = this;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, W, H);
+      for (const [x, y, w, h] of gaps) ctx.rect(x, y, w, h);
+      ctx.clip('evenodd');
+    }
     for (const d of edges) this.strokeEdge(d, st);
+    if (gaps.length) this.ctx.restore();
 
     // pass 4: leaves
     for (const v of res.vis) if (!v.off && !ls[v.node].container) this.drawNode(ns[v.node], ls[v.node], v, st);
@@ -226,6 +240,36 @@ export class Renderer {
 
     res.focus = focus;
     return res;
+  }
+
+  /** Where the readable words of container headers are, for those an edge runs through. */
+  private headerText(res: FrameResult, edges: EdgeDraw[]): number[][] {
+    const ns = this.space.world.nodes;
+    const ls = this.space.layout.nodes;
+    const out: number[][] = [];
+    for (const v of res.vis) {
+      const L = ls[v.node];
+      const { x, y, k } = v;
+      if (v.off || !L.container || v.paint < 0.3 || M.label * k < 5.5) continue;
+      const band = y + L.headerH * k;
+      const lines: number[][] = [];
+      const pad = Math.min(6, 3 * k);
+      const add = (text: string, ty: number, px: number, lh: number, bold: boolean, mono: boolean) =>
+        lines.push([x + M.pad * k - pad, ty, this.text.width(text, px, bold, mono) + 2 * pad, lh]);
+      add(ns[v.node].label, y + M.pad * k, M.label * k, M.label * M.labelLH * k, true, ns[v.node].style.mono);
+      if (M.note * k >= 4.6) L.noteLines.forEach((t, i) => add(t, y + (M.pad + M.label * M.labelLH + 4 + i * M.note * M.noteLH) * k, M.note * k, M.note * M.noteLH * k, false, false));
+      const right = Math.max(...lines.map((l) => l[0] + l[2]));
+      const crossed = edges.some(({ pts }) => {
+        for (let i = 0; i + 7 < pts.length; i += 6) {
+          const x0 = Math.min(pts[i], pts[i + 6]);
+          const x1 = Math.max(pts[i], pts[i + 6]);
+          if (x1 > x && x0 < right && Math.min(pts[i + 1], pts[i + 7]) < band && Math.max(pts[i + 1], pts[i + 7]) > y + M.pad * k) return true;
+        }
+        return false;
+      });
+      if (crossed) out.push(...lines);
+    }
+    return out;
   }
 
   private drawDots(xf: Xf) {
@@ -581,7 +625,7 @@ export class Renderer {
       let k = 1;
       if (st.flow && !flow) k = 0.22;
       else if (hl >= 0 && !touches) k = 0.14;
-      else if (!relevant) k = 0.3;
+      else if (!relevant && !flow && !touches) k = 0.3;
       if (st.marks !== null && !st.marks.has(a.node) && !st.marks.has(b.node)) k = Math.min(k, 0.16);
       k = this.ease(`${a.node}>${b.node}`, k, dt, res);
       const alpha = Math.min(a.alpha, b.alpha) * k * smoothstep(0.08, 0.35, kL);
@@ -589,7 +633,7 @@ export class Renderer {
 
       const heavy = e0.arrow === '=>';
       let lw = Math.max(0.8, Math.min(2.6, 1.3 * Math.sqrt(kL))) * (heavy ? 1.8 : 1);
-      if (g.edges.length > 1) lw *= Math.min(2.2, 1 + Math.log2(g.edges.length) * 0.35);
+      if (g.edges.length > 1) lw = Math.min(3.4, lw * Math.min(2.2, 1 + Math.log2(g.edges.length) * 0.35));
       const custom = e0.attrs.color ? (e0.attrs.color.startsWith('#') ? e0.attrs.color : paintFor(e0.attrs.color, theme).stroke) : null;
       const color = flow || (touches && !custom) ? theme.focus : custom ?? theme.edge;
 
@@ -609,9 +653,11 @@ export class Renderer {
         count: g.folded ? g.edges.length : 1,
         // collision-managed, so labels can stay at a readable size instead of shrinking into noise
         // a step below the box labels at the same level; collision-managed, so never shrunk into noise
-        fpx: Math.min(12.5, 11 * kL),
+        fpx: Math.min(12.5, kL > 0.45 ? Math.max(8.5, 11 * kL) : 11 * kL),
       });
     }
+    this.spreadLines(out, res);
+    for (const d of out) d.pts = roundedPolyline(d.pts);
     for (const key of this.fade.keys()) if (!seen.has(key)) this.fade.delete(key);
     // receding edges first, highlights on top
     out.sort((x, y) => Number(x.hl) - Number(y.hl) || x.alpha - y.alpha);
@@ -688,7 +734,13 @@ export class Renderer {
       if (v.off || v.paint < 0.35 || v.w < 4) continue;
       const L = ls[v.node];
       if (!L.container) busy.add(v.x, v.y, v.w, v.h);
-      else if (v.w > 30) busy.add(v.x, v.y, v.w, Math.min(v.h, L.headerH * v.k)); // the header text
+      else if (v.w > 30) {
+        busy.add(v.x, v.y, v.w, Math.min(v.h, L.headerH * v.k)); // the header text
+        // and the border: a label across it reads as part of the box
+        busy.add(v.x - 1, v.y, 2, v.h);
+        busy.add(v.x + v.w - 1, v.y, 2, v.h);
+        busy.add(v.x, v.y + v.h - 1, v.w, 2);
+      }
     }
     const order = items
       .filter((d) => (d.text || d.count > 1) && d.fpx >= 7.5 && d.alpha > 0.12)
@@ -744,6 +796,86 @@ export class Renderer {
   }
 
   /**
+   * Edges that enter a container share its margins and the lanes between its children. Where
+   * edges to different places would lie on one another, set them side by side in the room there is.
+   */
+  private spreadLines(items: EdgeDraw[], res: FrameResult) {
+    type Run = { d: EdgeDraw; i: number; at: number; s: number; e: number; side: number };
+    const moves: [number[], number, number][] = [];
+    const boxes = res.vis.filter((v) => !v.off && v.paint > 0.05 && v.w > 6);
+    const ls = this.space.layout.nodes;
+    for (const d of items) d.pts = straighten(d.pts);
+    for (const axis of [0, 1]) {
+      // axis 1: horizontal runs, which share a y; axis 0: vertical runs, which share an x
+      const o = 1 - axis;
+      const runs: Run[] = [];
+      for (const d of items) {
+        const P = d.pts;
+        for (let i = 0; i + 3 < P.length; i += 2) {
+          const at = P[i + axis];
+          if (Math.abs(P[i + 2 + axis] - at) > 0.5 || Math.abs(P[i + 2 + o] - P[i + o]) < 8) continue;
+          const before = i ? P[i - 2 + axis] - at : 0;
+          const after = i + 5 < P.length ? P[i + 4 + axis] - at : 0;
+          runs.push({ d, i, at, s: Math.min(P[i + o], P[i + 2 + o]), e: Math.max(P[i + o], P[i + 2 + o]), side: Math.sign(before) + Math.sign(after) });
+        }
+      }
+      runs.sort((x, y) => x.at - y.at || x.s - y.s);
+      for (let i = 0; i < runs.length; ) {
+        let j = i + 1;
+        while (j < runs.length && runs[j].at - runs[j - 1].at < 1.5) j++;
+        const row = runs.slice(i, j).sort((x, y) => x.s - y.s);
+        i = j;
+        // split the row into stretches that really overlap
+        for (let p = 0; p < row.length; ) {
+          let q = p + 1;
+          let end = row[p].e;
+          while (q < row.length && row[q].s < end - 4) end = Math.max(end, row[q++].e);
+          const group = row.slice(p, q);
+          const from = row[p].s;
+          p = q;
+          // edges to one and the same place may stay together
+          const keys = [...new Set(group.map((r) => r.d.g.b.node))];
+          if (keys.length < 2 || group.every((r) => r.d.g.a === group[0].d.g.a)) continue;
+          const at = group[0].at;
+          let before = 40;
+          let after = 40;
+          const wall = (w: number) => {
+            if (w <= at) before = Math.min(before, at - w);
+            else after = Math.min(after, w - at);
+          };
+          for (const v of boxes) {
+            const lo = axis ? v.y : v.x;
+            const size = axis ? v.h : v.w;
+            const os = axis ? v.x : v.y;
+            if (os > end + 12 || os + (axis ? v.w : v.h) < from - 12 || lo > at + 40 || lo + size < at - 40) continue;
+            const ends = group.some((r) => r.d.g.a === v || r.d.g.b === v);
+            // an edge may slide along the side it is attached to, but not onto the corner
+            const inset = ends && at > lo && at < lo + size ? size * 0.2 : 0;
+            wall(lo + inset);
+            wall(lo + size - inset);
+            if (axis && ls[v.node].container) wall(lo + ls[v.node].headerH * v.k);
+          }
+          // the room is shared evenly on both sides, so the group stays centred on its lane
+          const room = Math.min(before, after) * 0.5;
+          const order = keys
+            .map((k) => {
+              const rs = group.filter((r) => r.d.g.b.node === k);
+              return { k, side: rs.reduce((t, r) => t + r.side, 0) / rs.length, len: Math.max(...rs.map((r) => r.e - r.s)) };
+            })
+            // lanes that lead up go above those that lead down; the shorter of two nested ones stays inside
+            .sort((x, y) => x.side - y.side || (x.side < 0 ? x.len - y.len : y.len - x.len) || x.k - y.k);
+          const step = Math.min(5, (2 * room) / (order.length - 1));
+          order.forEach(({ k }, n) => {
+            const shift = (n - (order.length - 1) / 2) * step;
+            for (const r of group) if (r.d.g.b.node === k) moves.push([r.d.pts, r.i + axis, r.at + shift]);
+          });
+        }
+      }
+    }
+    for (const [pts, i, to] of moves) pts[i] = pts[i + 2] = to;
+  }
+
+  /**
    * Edge geometry in screen space. Between containers, an edge follows the corridor the layout
    * reserved for that pair of containers (so related edges bundle and unrelated boxes are not
    * crossed), then drops to its endpoint inside each container.
@@ -760,7 +892,7 @@ export class Renderer {
       r = routes.find((r) => r.from === cb && r.to === ca);
       rev = !!r;
     }
-    if (!r || !xf) return { pts: roundedPolyline(this.elbow(a, b)), anchors: [] };
+    if (!r || !xf) return { pts: this.elbow(a, b), anchors: [] };
     let P: number[] = [];
     for (let i = 0; i < r.pts.length; i += 2) P.push(xf.k * r.pts[i] + xf.tx, xf.k * r.pts[i + 1] + xf.ty);
     if (rev) {
@@ -768,11 +900,8 @@ export class Renderer {
       for (let i = P.length - 2; i >= 0; i -= 2) Q.push(P[i], P[i + 1]);
       P = Q;
     }
-    // the layout's route runs through one point per rank: square it off, so the edge travels
-    // straight along the flow and turns only in the gaps between ranks
-    P = orthogonal(P, Math.abs(P[3] - P[1]) >= Math.abs(P[2] - P[0]));
     const n = P.length;
-    if (a.node === ca && b.node === cb) return { pts: roundedPolyline(P), anchors: [] };
+    if (a.node === ca && b.node === cb) return { pts: P, anchors: [] };
     const anchors: number[] = [];
     // the label belongs on the lane that leads to the endpoint: shared corridors carry many edges
     const laneMid = (d: number[], from: [number, number]) => {
@@ -794,7 +923,7 @@ export class Renderer {
       for (let i = d.pts.length - 2; i >= 0; i -= 2) Q.push(d.pts[i], d.pts[i + 1]);
       P = [...Q, ...P];
     }
-    return { pts: roundedPolyline(dedupe(P)), anchors };
+    return { pts: dedupe(P), anchors };
   }
 
   /**
@@ -994,9 +1123,10 @@ export class Renderer {
       ctx.translate(bx + 9, by + 10);
       ctx.rotate(o.angle);
       ctx.beginPath();
-      ctx.moveTo(3.5, 0);
-      ctx.lineTo(-2.5, -3.5);
-      ctx.lineTo(-2.5, 3.5);
+      ctx.moveTo(5, 0);
+      ctx.lineTo(-4, -3.6);
+      ctx.lineTo(-1.8, 0);
+      ctx.lineTo(-4, 3.6);
       ctx.closePath();
       ctx.fill();
       ctx.restore();
@@ -1076,43 +1206,15 @@ function freeLane(boxes: Vis[], dir: number, from: number, a: number, b: number,
   return (edge + next) / 2;
 }
 
-/**
- * Square off a route: between consecutive points, travel along the flow to the midpoint, turn,
- * cross, and turn back. Nearly-aligned points are treated as aligned, so there are no tiny jogs.
- */
-function orthogonal(P: number[], vertical: boolean): number[] {
+/** Join runs that continue in the same direction, so that each straight stretch is one segment. */
+function straighten(P: number[]): number[] {
   const out = [P[0], P[1]];
-  const n = P.length / 2;
-  for (let i = 1; i < n; i++) {
-    const m = out.length;
-    const px = out[m - 2];
-    const py = out[m - 1];
-    let qx = P[2 * i];
-    let qy = P[2 * i + 1];
-    const last = i === n - 1;
-    if (vertical) {
-      if (Math.abs(qx - px) < 3) {
-        if (!last) qx = px; // keep the run straight; the final point must stay on its box
-        if (Math.abs(qx - px) < 3) {
-          out.push(qx, qy);
-          continue;
-        }
-      }
-      const my = (py + qy) / 2;
-      out.push(px, my, qx, my, qx, qy);
-    } else {
-      if (Math.abs(qy - py) < 3) {
-        if (!last) qy = py;
-        if (Math.abs(qy - py) < 3) {
-          out.push(qx, qy);
-          continue;
-        }
-      }
-      const mx = (px + qx) / 2;
-      out.push(mx, py, mx, qy, qx, qy);
-    }
+  for (let i = 2; i < P.length; i += 2) {
+    const n = out.length;
+    const along = (o: number) => i + 3 <= P.length && Math.abs(out[n - 2 + o] - P[i + o]) < 0.5 && Math.abs(P[i + 2 + o] - P[i + o]) < 0.5;
+    if (!along(0) && !along(1)) out.push(P[i], P[i + 1]);
   }
-  return dedupe(out);
+  return out;
 }
 
 /** Drop consecutive points that (nearly) coincide: they make kinks in the smoothed curve. */

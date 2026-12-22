@@ -17,7 +17,7 @@ with `:::` and a title, and closes with a line that is exactly `:::`.
 |:---|:---|
 | `id` | the name used in links and views (default: the title, slugged) |
 | `dir` | `down` or `right`: the flow direction of the top level |
-| `height` | the height on the page, in percent of the window (default 62) |
+| `height` | the height on the page, in percent of the window (default: as tall as the diagram needs, up to 62) |
 | `hidden` | `true`: drawn only through its [embedded views](writing.scope#embedded-views) |
 
 Table: World attributes.
@@ -44,7 +44,7 @@ Each line is a node:
 
 ### Built-in kinds
 
-::: Kinds {id: kinds, height: 46}
+::: Kinds {id: kinds}
 system system "system"
   > A whole system.
 service service "service"
@@ -108,7 +108,7 @@ any depth. Under a node, an edge may leave out its source: `-> billing.charge`
 means "from the node I am under". Edge attributes go at the end:
 `a -> b "retry" {style: dotted, color: red, weight: 2}`.
 
-::: Folding {id: fold, height: 48}
+::: Folding {id: fold}
 service api "API"
   module orders "Orders"
     fn create(c: Cart): Order
@@ -181,7 +181,7 @@ Design documents describe change. Mark what is new, what is changing, what is on
 planned and what is going away; each status has a look and a badge, and the legend
 explains whichever ones the world uses.
 
-::: Migration {id: status, height: 42}
+::: Migration {id: status}
 service api "API"
 service billing "Billing v2" {status: new}
   > Replaces the nightly batch with per-event charging.
@@ -235,7 +235,7 @@ ends, the connection lights up with particles flowing along it, and everything
 else recedes. The edge does not have to exist in the world, so a tour can tell a
 story the static picture does not.
 
-::: Checkout {id: checkout, height: 50}
+::: Checkout {id: checkout}
 actor customer "Customer"
 system shop "Shop"
   service api "API"

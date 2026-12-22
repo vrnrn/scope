@@ -499,6 +499,7 @@ export class ScopeDocumentView {
       (fig.querySelector('figcaption') as HTMLElement).textContent = w.title;
       fig.dataset.line = String(line);
       setHeight(old.el, w.attrs.height, 62);
+      fitHeight(old.el, old);
       return fig;
     }
     const fig = el('figure', 'scope-world');
@@ -538,6 +539,7 @@ export class ScopeDocumentView {
       (fig.querySelector('figcaption') as HTMLElement).textContent = caption;
       fig.dataset.line = String(b.line);
       setHeight(old.el, b.attrs.height, 42);
+      fitHeight(old.el, old);
       return fig;
     }
     const fig = el('figure', 'scope-world scope-view');
@@ -558,7 +560,9 @@ export class ScopeDocumentView {
     this.viewers.set(key, null as unknown as WorldViewer);
     queueMicrotask(() => {
       if (!host.isConnected || this.disposed || this.viewers.get(key) !== null) return;
-      this.viewers.set(key, new WorldViewer(host, w, o));
+      const v = new WorldViewer(host, w, o);
+      this.viewers.set(key, v);
+      fitHeight(host, v);
     });
   }
 
@@ -801,7 +805,22 @@ function el(tag: string, cls?: string): HTMLElement {
 
 function setHeight(e: HTMLElement, attr: string | undefined, fallback: number) {
   const h = Number(attr);
-  e.style.height = `${Number.isFinite(h) && h > 10 ? Math.min(h, 100) : fallback}vh`;
+  const own = Number.isFinite(h) && h > 10;
+  e.style.height = `${own ? Math.min(h, 100) : fallback}vh`;
+  e.style.width = e.style.maxHeight = e.style.minHeight = e.style.aspectRatio = '';
+  e.dataset.auto = own ? '' : String(fallback);
+}
+
+/** Without a height of its own, a wide diagram takes the height it needs instead of leaving a gap above and below. */
+function fitHeight(e: HTMLElement, v: WorldViewer) {
+  if (!e.dataset.auto) return;
+  const r = v.homeAspect();
+  if (!(r > 0)) return;
+  e.style.maxHeight = `${e.dataset.auto}vh`;
+  e.style.minHeight = `min(300px, ${e.dataset.auto}vh)`;
+  e.style.aspectRatio = String(+(r * 0.78).toFixed(3)); // room for the controls
+  e.style.width = '100%';
+  e.style.height = 'auto';
 }
 
 /** Numbers (with optional sign, currency, thousands separators, unit or %) sort numerically. */

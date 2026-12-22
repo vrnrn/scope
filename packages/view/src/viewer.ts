@@ -92,7 +92,8 @@ export class WorldViewer {
     this.searchBox.spellcheck = false;
     this.searchWrap.appendChild(this.searchBox);
     this.hint = div('scope-hint');
-    this.hint.textContent = 'Click to explore · scroll to zoom · drag to pan';
+    this.hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Tap to explore, pinch to zoom' : 'Click to explore, scroll to zoom, drag to pan';
+    el.classList.toggle('gentle', this.opts.wheel === 'gentle');
     this.card = div('scope-card');
     this.results = div('scope-results');
     this.searchWrap.appendChild(this.results);
@@ -182,6 +183,9 @@ export class WorldViewer {
     const w = Math.max(1, Math.round(r.width));
     const h = Math.max(1, Math.round(r.height));
     const fresh = this.space.vw <= 1;
+    // an untouched overview stays fitted when the window changes; a view you moved to is left alone
+    const at = fresh ? null : this.space.fitCamera(this.homeNode());
+    const home = !!at && !this.flight && at.anchor === this.cam.anchor && Math.abs(at.z / this.cam.z - 1) < 1e-6 && Math.abs(at.cx - this.cam.cx) + Math.abs(at.cy - this.cam.cy) < 1e-6 * (Math.abs(at.cx) + 1);
     this.canvas.width = Math.round(w * dpr);
     this.canvas.height = Math.round(h * dpr);
     this.canvas.style.width = `${w}px`;
@@ -189,7 +193,7 @@ export class WorldViewer {
     this.space.vw = w;
     this.space.vh = h;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (fresh && w > 1) this.cam = this.space.fitCamera(this.homeNode());
+    if ((fresh || home) && w > 1) this.cam = this.space.fitCamera(this.homeNode());
     this.invalidate();
   }
 
@@ -200,6 +204,12 @@ export class WorldViewer {
       if (i >= 0) return i;
     }
     return this.space.home();
+  }
+
+  /** Width over height of what the home view frames. */
+  homeAspect(): number {
+    const L = this.layout.nodes[this.homeNode()];
+    return this.homeNode() === 0 ? L.cw / L.ch : L.w / L.h;
   }
 
   invalidate() {
@@ -291,11 +301,35 @@ export class WorldViewer {
 
   /** Fly to frame a node, along the optimal zoom-pan path. */
   flyTo(node: number, done?: () => void) {
-    this.flyCam(this.space.fitCamera(node), done);
+    this.flyCam(this.inFreeSpace(() => this.space.fitCamera(node)), done);
+  }
+
+  /** A camera from `fit`, framed in the part of the view that no open panel covers. */
+  private inFreeSpace(fit: () => Camera): Camera {
+    const { space } = this;
+    const { vw, vh } = space;
+    let right = 0;
+    let bottom = this.tour ? this.tourBar.offsetHeight + 44 : 0;
+    if (this.inspector.classList.contains('on')) {
+      // on a narrow view the panel is a sheet at the bottom
+      if (vw > 560) right = this.inspector.offsetWidth + 10;
+      else bottom = Math.max(bottom, this.inspector.offsetHeight + 52);
+    }
+    if (vw - right < 260) right = 0;
+    if (vh - bottom < 110) bottom = 0;
+    space.vw = vw - right;
+    space.vh = vh - bottom;
+    const cam = fit();
+    space.vw = vw;
+    space.vh = vh;
+    return space.reroot({ ...cam, cx: cam.cx + right / 2 / cam.z, cy: cam.cy + bottom / 2 / cam.z });
   }
 
   /** Fly to an arbitrary camera along the optimal zoom-pan path. */
   flyCam(end: Camera, done?: () => void) {
+    // whatever the pointer happens to rest on after the flight was not pointed at
+    this.state.hover = -1;
+    this.hideCard();
     const frame = this.space.lca(this.cam.anchor, end.anchor);
     const a = this.space.liftCamera(this.cam, frame);
     const b = this.space.liftCamera(end, frame);
@@ -363,16 +397,16 @@ export class WorldViewer {
     if (!this.tour) return;
     const s = this.world.tours[this.tour.idx].steps[this.tour.step];
     this.closeInspector();
+    this.renderTour();
     if (s.to >= 0) {
       this.state.selected = -1;
       this.state.flow = { from: s.node, to: s.to };
-      this.flyCam(this.space.fitPair(s.node, s.to));
+      this.flyCam(this.inFreeSpace(() => this.space.fitPair(s.node, s.to)));
     } else {
       this.state.flow = null;
       this.state.selected = s.node;
       this.flyTo(s.node);
     }
-    this.renderTour();
   }
 
   private renderTour() {
@@ -403,6 +437,8 @@ export class WorldViewer {
     this.lastFocus = f;
     const chain: number[] = [];
     for (let n = f; n >= 0; n = this.world.nodes[n].parent) chain.unshift(n);
+    // a world that is one box of the same name needs that name once
+    if (chain.length > 1 && this.world.nodes[chain[1]].label === this.world.title && this.space.home() === chain[1]) chain.shift();
     const crumb = (n: number, text: string, title?: string) => {
       const b = document.createElement('button');
       b.textContent = text;
@@ -429,6 +465,8 @@ export class WorldViewer {
   // ---------------------------------------------------------------- search
 
   openSearch() {
+    this.closeInspector();
+    this.closeMenu();
     this.searchWrap.classList.add('on');
     this.searchBox.value = '';
     this.searchBox.focus();
@@ -531,7 +569,8 @@ export class WorldViewer {
         const [a, b] = [...this.pointers.values()];
         this.pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
       }
-      this.setFocused(true);
+      // a finger on a diagram inside a page may be about to scroll the page: a tap is what focuses it
+      if (e.pointerType !== 'touch' || this.opts.wheel !== 'gentle') this.setFocused(true);
       this.hideCard();
     });
     el.addEventListener('pointermove', (e) => {
@@ -578,8 +617,9 @@ export class WorldViewer {
       if (performance.now() - this.lastMove > 60) this.vel = { x: 0, y: 0 };
       const d = this.downAt;
       this.downAt = null;
-      if (d && Math.hypot(p.x - d.x, p.y - d.y) < 4 && performance.now() - d.t < 500) {
+      if (e.type === 'pointerup' && d && Math.hypot(p.x - d.x, p.y - d.y) < 4 && performance.now() - d.t < 500) {
         this.vel = { x: 0, y: 0 };
+        this.setFocused(true);
         this.onClick(p.x, p.y);
       }
       this.invalidate();
@@ -771,7 +811,8 @@ export class WorldViewer {
       if (this.menu.classList.contains('on')) return this.closeMenu();
       const f = this.state.selected >= 0 ? this.state.selected : this.frame?.focus ?? 0;
       const p = f > 0 ? this.world.nodes[f].parent : 0;
-      this.state.selected = p > 0 ? p : -1;
+      if (this.inspector.classList.contains('on')) this.select(p > 0 ? p : -1);
+      else this.state.selected = p > 0 ? p : -1;
       this.flyTo(p);
       if (f === 0) this.el.blur();
     } else if (k === 'Enter' && this.state.hover >= 0) {

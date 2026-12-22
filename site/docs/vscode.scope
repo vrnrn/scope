@@ -19,7 +19,7 @@ code --install-extension packages/vscode/scope-vscode-0.1.0.vsix
 Or use **Extensions: Install from VSIX…** in the command palette. Then open any
 `.scope` file and press <kbd>⌘K V</kbd> (<kbd>Ctrl+K V</kbd>) for the preview.
 
-::: Editor and preview {id: loop, dir: right, height: 40}
+::: Editor and preview {id: loop, dir: right}
 ui editor "Editor"
   > Highlighting, completion, hover, go to definition, diagnostics.
 ui preview "Preview"

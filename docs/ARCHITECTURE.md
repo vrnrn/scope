@@ -90,12 +90,15 @@ Each frame is one walk and five paint passes:
    * otherwise the edge follows the route the layout reserved between the two
      children of the lowest common ancestor (the layout counts every edge at
      that level, so the corridor exists and avoids the other boxes there).
-     The corridor is squared off: the edge runs straight along the flow and
-     turns only in the gaps between ranks. Inside each container it steps into
+     The layout plans it square: the edge runs straight along the flow and
+     turns only in the gaps between ranks, where it has a lane of its own
+     (`assignLanes`; a gap grows with its lanes). Inside each container it steps into
      the margin, runs to the nearest *free lane* between rows or columns
      (found by skipping past every box the lane would cut), follows it to the
      child that holds the endpoint, and repeats one container down until it
      reaches the endpoint, entering from the side that faces it.
+   * where edges to different places still share a stretch inside a container,
+     `spreadLines` sets them side by side in the room there is.
    Every segment is horizontal or vertical, and corners are rounded, so the
    whole diagram reads as one consistent wiring style at every depth.
    Context decides emphasis: edges touching the hovered or selected node are

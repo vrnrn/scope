@@ -57,7 +57,7 @@ Problems are printed but do not stop the build; use `scope check` to fail a job.
 scope build docs/ -o site/ --title "Engineering docs"
 ```
 
-::: What scope build writes {id: build, height: 46}
+::: What scope build writes {id: build}
 file src "docs/"
   > Every `.scope` file below it, recursively. Dot-folders, node_modules and earlier output are skipped.
   file index "index.scope"

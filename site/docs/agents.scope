@@ -44,7 +44,7 @@ The skill triggers when someone asks for an architecture overview, a system or
 service diagram, a design doc, an RFC or an ADR, help onboarding onto a codebase,
 or anything about `.scope` files. It works in five steps:
 
-::: The skill's workflow {id: flow, dir: right, height: 40}
+::: The skill's workflow {id: flow, dir: right}
 module map "1 Map"
   > `scope gen . -o docs/map.scope` draws the repository: packages, files, functions, imports, calls, `src` links.
 module curate "2 Curate"

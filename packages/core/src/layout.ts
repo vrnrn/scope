@@ -43,12 +43,15 @@ export const METRICS = {
   note: 5,
   noteLH: 1.4,
   pad: 12,
-  ipad: 14,
+  ipad: 18,
   minLeafW: 112,
   maxLeafW: 236,
   maxNoteW: 300,
   gapX: 28,
   gapY: 60,
+  /** distance between edges that turn in the same gap, and from the outer ones to the boxes */
+  lane: 9,
+  laneInset: 20,
   gridGap: 22,
   maxScale: 0.42,
 };
@@ -175,21 +178,20 @@ export function layoutWorld(world: World, measure: Measurer = approxMeasure): Wo
       st2.push(...world.nodes[c].children);
     }
     const lw = measure(n.label, M.label, true, mono);
-    let W = clamp(190 + 26 * Math.sqrt(desc), 210, 440);
-    W = Math.max(W, lw + 2 * M.pad + 40);
+    const minW = Math.max(n.noteText ? 250 : 170, lw + 2 * M.pad + 40);
+    let W = Math.max(clamp(190 + 26 * Math.sqrt(desc), 210, 440), minW);
+    const s = Math.min(M.maxScale, (W - 2 * M.ipad) / cw, (W * 1.15) / ch);
+    // when height or scale is the limit, close in on the contents: the margin is the same all round
+    W = Math.max(minW, Math.min(W, cw * s + 2 * M.ipad));
     const labelLines = [n.label];
     const noteLines = n.noteText ? wrap(n.noteText, W - 2 * M.pad, M.note, measure) : [];
     const headerH = M.pad + M.label * M.labelLH + (noteLines.length ? 4 + noteLines.length * M.note * M.noteLH : 0) + M.pad * 0.6;
-    const innerW = W - 2 * M.ipad;
-    let s = Math.min(M.maxScale, innerW / cw);
-    const maxInnerH = W * 1.15;
-    if (ch * s > maxInnerH) s = maxInnerH / ch;
     const iw = cw * s;
     const ih = ch * s;
-    const H = headerH + ih + M.ipad;
+    const H = headerH + ih + 2 * M.ipad;
     nodes[i] = {
       x: 0, y: 0, w: W, h: H,
-      ix: (W - iw) / 2, iy: headerH, s, cw, ch, headerH,
+      ix: (W - iw) / 2, iy: headerH + M.ipad, s, cw, ch, headerH,
       labelLines, sig: n.signature, noteLines, container: true,
     };
   }
@@ -475,16 +477,6 @@ export function layered(sizes: Size[], edgesIn: [number, number, number][], dir:
   for (let r = 0; r < layers.length; r++) layers[r] = best[r];
   setPos();
 
-  // --- y per layer
-  const layerH = layers.map((L) => Math.max(0, ...L.map((v) => verts[v].h)));
-  const layerY: number[] = [];
-  let acc = 0;
-  for (const h of layerH) {
-    layerY.push(acc);
-    acc += h + M.gapY;
-  }
-  const flowH = Math.max(0, acc - M.gapY);
-
   // --- x: initial packing, then alternating least-squares refinement
   const cx = new Float64Array(verts.length);
   for (const L of layers) {
@@ -531,17 +523,67 @@ export function layered(sizes: Size[], edgesIn: [number, number, number][], dir:
 
   const xs = new Array(n).fill(0);
   const ys = new Array(n).fill(0);
-  for (let r = 0; r < layers.length; r++)
-    for (const v of layers[r]) {
-      if (!verts[v].real) continue;
-      xs[v] = cx[v] - verts[v].w / 2 - minX;
-      ys[v] = layerY[r] + (layerH[r] - verts[v].h) / 2;
+  for (const L of layers) for (const v of L) if (verts[v].real) xs[v] = cx[v] - verts[v].w / 2 - minX;
+
+  // --- where each edge crosses each gap between layers: chainX[c][k] is its x at the k-th vertex
+  const chainX = chains.map((c) => c.verts.map((v) => cx[v] - minX));
+  const last = (ci: number) => chains[ci].verts.length - 1;
+  const spreadPorts = (end: 'out' | 'in') => {
+    const by = new Map<number, number[]>();
+    chains.forEach((c, ci) => {
+      const v = c.verts[end === 'out' ? 0 : last(ci)];
+      (by.get(v) ?? by.set(v, []).get(v)!).push(ci);
+    });
+    for (const [v, list] of by) {
+      // aim straight at the other end, but stay off the rounded corners and apart from each other
+      const inset = horiz ? sz[v].w * 0.3 : Math.max(sz[v].w * 0.15, Math.min(sz[v].h * 0.3, sz[v].w * 0.4));
+      const lo = xs[v] + inset;
+      const hi = xs[v] + sz[v].w - inset;
+      const other = (ci: number) => chainX[ci][end === 'out' ? 1 : last(ci) - 1];
+      list.sort((p, q) => other(p) - other(q) || p - q);
+      const m = list.length;
+      const gap = Math.min(24, (hi - lo) / Math.max(1, m - 1));
+      const at = pav(list.map((ci) => clamp(other(ci), lo, hi)), list.map(() => 0), list.map(() => gap));
+      list.forEach((ci, k) => {
+        chainX[ci][end === 'out' ? 0 : last(ci)] = Math.min(Math.max(at[k], lo + k * gap), hi - (m - 1 - k) * gap);
+      });
     }
+  };
+  spreadPorts('out');
+  spreadPorts('in');
+
+  // --- every edge that turns in a gap gets a lane there; a gap grows with its lanes
+  const lanes = layers.map(() => [] as Turn[]);
+  chains.forEach((c, ci) => {
+    for (let k = 0; k + 1 < c.verts.length; k++) {
+      const x1 = chainX[ci][k];
+      const x2 = chainX[ci][k + 1];
+      if (Math.abs(x1 - x2) > 0.5) lanes[vrank[c.verts[k]]].push({ ci, k, x1, x2, lane: 0 });
+    }
+  });
+  const layerH = layers.map((L) => Math.max(0, ...L.map((v) => verts[v].h)));
+  const layerY: number[] = [];
+  const turnY = chains.map(() => new Map<number, number>());
+  let acc = 0;
+  let flowH = 0;
+  for (let r = 0; r < layers.length; r++) {
+    layerY.push(acc);
+    flowH = acc + layerH[r];
+    const count = assignLanes(lanes[r]);
+    const step = Math.min(M.lane, 240 / Math.max(1, count - 1));
+    const gap = Math.max(M.gapY, 2 * M.laneInset + (count - 1) * step);
+    const first = flowH + (gap - (count - 1) * step) / 2;
+    for (const t of lanes[r]) turnY[t.ci].set(t.k, first + t.lane * step);
+    acc = flowH + gap;
+  }
+  for (let r = 0; r < layers.length; r++)
+    for (const v of layers[r]) if (verts[v].real) ys[v] = layerY[r] + (layerH[r] - verts[v].h) / 2;
 
   // --- isolated nodes in a grid under the flow
   const iso = range(0, n).filter((i) => !connected[i]);
   let W = flowW;
   let H = flowH;
+  let shift = 0;
   if (iso.length) {
     const g = grid(
       iso.map((i) => sz[i]),
@@ -556,56 +598,30 @@ export function layered(sizes: Size[], edgesIn: [number, number, number][], dir:
     W = Math.max(flowW, g.w);
     H = top + g.h;
     if (g.w > flowW) {
-      const shift = (g.w - flowW) / 2;
+      shift = (g.w - flowW) / 2;
       for (let i = 0; i < n; i++) if (connected[i]) xs[i] += shift;
-      for (let v = 0; v < verts.length; v++) cx[v] += shift;
     }
   }
 
-  // --- routes with spread ports
-  const routes: PlaceResult['routes'] = [];
-  const outPorts = new Map<number, number[]>(); // node -> chain indexes leaving bottom
-  const inPorts = new Map<number, number[]>();
-  chains.forEach((c, ci) => {
+  // --- routes: square paths, straight along the flow, turning only in their lane
+  const routes: PlaceResult['routes'] = chains.map((c, ci) => {
     const a = c.verts[0];
-    const b = c.verts[c.verts.length - 1];
-    (outPorts.get(a) ?? outPorts.set(a, []).get(a)!).push(ci);
-    (inPorts.get(b) ?? inPorts.set(b, []).get(b)!).push(ci);
-  });
-  const portX = (node: number, ci: number, map: Map<number, number[]>, nextOf: (ci: number) => number) => {
-    const list = map.get(node)!;
-    if (list.length === 1) return xs[node] + sz[node].w / 2;
-    const sorted = list.slice().sort((p, q) => cx[nextOf(p)] - cx[nextOf(q)]);
-    const k = sorted.indexOf(ci);
-    const span = sz[node].w * 0.6;
-    return xs[node] + sz[node].w / 2 - span / 2 + (span * k) / (list.length - 1);
-  };
-  chains.forEach((c, ci) => {
-    const vs = c.verts;
-    const a = vs[0];
-    const b = vs[vs.length - 1];
-    const pts: number[] = [];
-    pts.push(portX(a, ci, outPorts, (i) => chains[i].verts[1]), ys[a] + sz[a].h);
-    for (let k = 1; k < vs.length - 1; k++) {
-      const v = vs[k];
-      const shift = minX;
-      pts.push(cx[v] - shift, layerY[vrank[v]] + layerH[vrank[v]] / 2);
+    const b = c.verts[last(ci)];
+    const X = chainX[ci];
+    const pts: number[] = [X[0] + shift, ys[a] + sz[a].h];
+    for (let k = 0; k < last(ci); k++) {
+      const y = turnY[ci].get(k);
+      if (y !== undefined) pts.push(X[k] + shift, y, X[k + 1] + shift, y);
     }
-    pts.push(portX(b, ci, inPorts, (i) => chains[i].verts[chains[i].verts.length - 2]), ys[b]);
-    // fix shift for virtual points (real nodes already shifted)
-    const e = edges[c.k];
-    let from = e.u;
-    let to = e.v;
-    let p = pts;
+    pts.push(X[last(ci)] + shift, ys[b]);
     if (reversed[c.k]) {
-      // reverse polyline so it runs from the true source
-      const rp: number[] = [];
-      for (let k = p.length - 2; k >= 0; k -= 2) rp.push(p[k], p[k + 1]);
-      p = rp;
-      from = e.u;
-      to = e.v;
+      // drawn against the flow: start from the true source
+      const back: number[] = [];
+      for (let k = pts.length - 2; k >= 0; k -= 2) back.push(pts[k], pts[k + 1]);
+      pts.splice(0, pts.length, ...back);
     }
-    routes.push({ from, to, pts: p, count: e.w });
+    const e = edges[c.k];
+    return { from: e.u, to: e.v, pts, count: e.w };
   });
 
   if (horiz) {
@@ -618,6 +634,51 @@ export function layered(sizes: Size[], edgesIn: [number, number, number][], dir:
     return { xs: ys, ys: xs, w: H, h: W, routes };
   }
   return { xs, ys, w: W, h: H, routes };
+}
+
+/** One edge crossing a gap between layers: it arrives at x1, leaves at x2, and turns in `lane`. */
+type Turn = { ci: number; k: number; x1: number; x2: number; lane: number };
+
+/**
+ * Give every turn in a gap its own lane where it would otherwise lie on another, ordered so that
+ * the edges cross as little as possible. Returns the number of lanes used.
+ */
+function assignLanes(turns: Turn[]): number {
+  const n = turns.length;
+  if (n < 2) return n;
+  const near = 6;
+  const lo = turns.map((t) => Math.min(t.x1, t.x2));
+  const hi = turns.map((t) => Math.max(t.x1, t.x2));
+  const covers = (i: number, x: number) => x > lo[i] - near && x < hi[i] + near;
+  // crossings if i's lane lies before j's: i goes on past j's lane, j came past i's; and two
+  // edges in one column must not run on top of each other
+  const cost = (i: number, j: number) =>
+    Number(covers(j, turns[i].x2)) + Number(covers(i, turns[j].x1)) + (Math.abs(turns[i].x2 - turns[j].x1) < near ? 4 : 0);
+  const order = range(0, n).sort((a, b) => lo[a] - lo[b] || a - b);
+  if (n <= 1500) {
+    // greedy linear ordering: repeatedly take the turn that most wants to come first
+    const pull = new Float64Array(n);
+    const want = (i: number, j: number) => (hi[i] + near < lo[j] || hi[j] + near < lo[i] ? 0 : cost(j, i) - cost(i, j));
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (i !== j) pull[i] += want(i, j);
+    const left = order.splice(0, n);
+    while (left.length) {
+      let at = 0;
+      for (let k = 1; k < left.length; k++) if (pull[left[k]] > pull[left[at]]) at = k;
+      const [i] = left.splice(at, 1);
+      order.push(i);
+      for (const j of left) pull[j] -= want(j, i);
+    }
+  }
+  let count = 0;
+  const done: number[] = [];
+  for (const i of order) {
+    let lane = 0;
+    for (const j of done) if (lo[j] < hi[i] + near && hi[j] > lo[i] - near) lane = Math.max(lane, turns[j].lane + 1);
+    turns[i].lane = lane;
+    count = Math.max(count, lane + 1);
+    done.push(i);
+  }
+  return count;
 }
 
 function gapFor(v: { real: boolean }) {
