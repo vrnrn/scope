@@ -192,3 +192,11 @@ code { font: 0.88em var(--mono); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0s !important; }
 }
+
+@media (max-width: 480px) {
+  .links { gap: 14px; }
+  .links a { white-space: nowrap; }
+}
+@media (max-width: 359px) {
+  .mark span { display: none; }
+}
