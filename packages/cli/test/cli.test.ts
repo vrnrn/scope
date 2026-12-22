@@ -198,3 +198,23 @@ test('serve: pushes the new source over SSE when the document or a mount changes
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('check: missing source files once each, links into mounts resolve, shared problems print once', () => {
+  const dir = files({
+    'src/a.ts': '',
+    'docs/index.scope': '# X\n\n::: W\ncode @ ./map.scope\n:::\n\n[[code.a]] and [[code.zz]] and [p](nope.scope)\n',
+    'docs/map.scope': '::: M\na {src: "../src/a.ts:3"}\nb {src: "../src/gone.ts:1"}\nc {src: "../src/gone.ts:9:2"}\nd {src: "https://example.com/x"}\n:::\n',
+  });
+  try {
+    const r = spawnSync(process.execPath, [MAIN, 'check', 'docs'], { cwd: dir, encoding: 'utf8' });
+    assert.equal(r.status, 0, 'warnings do not fail CI');
+    assert.deepEqual(r.stdout.trim().split('\n'), [
+      'docs/index.scope:7: warning: Link [[code.zz]]: no node "code.zz" in world "w"',
+      'docs/index.scope:7: warning: Link to a missing page "nope.scope"',
+      'docs/map.scope:3: warning: Source file "../src/gone.ts" does not exist (2 nodes point to it)',
+    ]);
+    assert.match(r.stderr, /2 files checked: 0 errors, 3 warnings/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

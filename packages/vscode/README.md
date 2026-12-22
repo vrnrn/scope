@@ -63,8 +63,12 @@ store db "Postgres"
 | Scope: Open Preview                  | <kbd>⇧⌘V</kbd> / <kbd>Ctrl+Shift+V</kbd> |
 | Scope: Open Preview to the Side      | <kbd>⌘K V</kbd> / <kbd>Ctrl+K V</kbd>     |
 | Scope: Export to Standalone HTML     |                                   |
+| Scope: Add Agent Skill               |                                   |
 
 The preview and export commands are also in the Explorer context menu for `.scope` files.
+
+**Scope: Add Agent Skill** teaches a coding agent to write and update Scope documents. It puts a small
+folder of Markdown in `.claude/skills`, in your project or your home folder.
 
 ## Settings
 

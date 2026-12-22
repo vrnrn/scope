@@ -30,7 +30,7 @@ system tools "Scope"
     fn render(el: HTMLElement, src: string): ScopeDocumentView
       > Draws the document and one live viewer per world.
   service cli "scope CLI"
-    > init, build, check, serve, gen.
+    > init, build, check, serve, gen, skill.
   ui vscode "VS Code extension"
     > Highlighting, diagnostics, outline, completion, preview, click-to-source.
   core -> view

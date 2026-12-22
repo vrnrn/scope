@@ -41,8 +41,10 @@ preview -> editor "Open source"
 | Scope: Open Preview to the Side | `⌘K V` / `Ctrl+K V` |
 | Scope: Open Preview | `⇧⌘V` / `Ctrl+Shift+V` |
 | Scope: Export to Standalone HTML | |
+| Scope: Add Agent Skill | |
 
-Table: Commands, also in the editor title bar and the Explorer's context menu.
+Table: Commands. The preview is also in the editor title bar, and preview and export are in the
+Explorer's context menu. The last one installs the [skill for coding agents](agents.scope).
 
 - The preview updates as you type, and every diagram keeps its camera across edits.
 - **Move the cursor** inside a world and the preview flies to the node you are
@@ -59,7 +61,8 @@ Table: Commands, also in the editor title bar and the Explorer's context menu.
 
 Diagnostics
 : Problems from the Scope parser as you type: unknown references, unclosed
-  worlds, lines that cannot be read. The same rules as `scope check`.
+  worlds, lines that cannot be read, links and attributes that do nothing. `scope check` also
+  looks for missing `src` files and pages.
 
 Outline and breadcrumbs
 : Headings, worlds and the full node tree, with an icon per kind.

@@ -15,8 +15,8 @@ when it needs them.
 
 | File | What the agent finds there |
 |:---|:---|
-| [SKILL.md](https://github.com/vrnrn/scope/blob/main/skills/scope/SKILL.md) | when to use Scope, how to get the CLI, the workflow, the rules that keep documents good |
-| [references/format.md](https://github.com/vrnrn/scope/blob/main/skills/scope/references/format.md) | the complete syntax, compactly |
+| [SKILL.md](https://github.com/vrnrn/scope/blob/main/skills/scope/SKILL.md) | when to use Scope, how to get the CLI, the two workflows (writing and updating), the rules that keep documents good |
+| [references/format.md](https://github.com/vrnrn/scope/blob/main/skills/scope/references/format.md) | the complete syntax, compactly, and the mistakes to avoid |
 | [references/recipes.md](https://github.com/vrnrn/scope/blob/main/skills/scope/references/recipes.md) | starting points: a service map, a request tour, a data model, a codebase map, a design doc, an ADR, a docs site |
 | [references/cli.md](https://github.com/vrnrn/scope/blob/main/skills/scope/references/cli.md) | every command and flag, typical sessions, CI |
 
@@ -24,19 +24,30 @@ Table: What the skill contains.
 
 ## Install it
 
-Skills are folders. Copy this one where your agent looks for skills. For Claude
-Code, that is `.claude/skills/` in a project, or `~/.claude/skills/` for every
-project:
+In the project, run:
 
 ```sh
-git clone --depth 1 https://github.com/vrnrn/scope /tmp/scope
-mkdir -p .claude/skills
-cp -r /tmp/scope/skills/scope .claude/skills/
+npx @vrnrn/scope skill
 ```
+
+That writes the skill to `.claude/skills/scope`, where Claude Code finds it. Commit the folder and
+everyone who works on the project has it. In VS Code, **Scope: Add Agent Skill** in the command palette
+does the same.
+
+| Option | Installs into |
+|:---|:---|
+| none | `.claude/skills/` in this folder |
+| `--global` | `.claude/skills/` in your home folder, for every project |
+| `--dir <folder>` | the skills folder of another agent |
+
+Table: Where the skill goes.
+
+Run it again after updating Scope. If your copy is different, because it is older or because you
+edited it, the command says so and changes nothing until you add `--force`.
 
 Agents without skill folders can be pointed at `SKILL.md` from their instructions
 file (for example `AGENTS.md`): "When documenting architecture, follow
-skills/scope/SKILL.md."
+.claude/skills/scope/SKILL.md."
 
 ## What it does
 
@@ -47,27 +58,31 @@ or anything about `.scope` files. It works in five steps:
 ::: The skill's workflow {id: flow, dir: right}
 module map "1 Map"
   > `scope gen . -o docs/map.scope` draws the repository: packages, files, functions, imports, calls, `src` links.
-module curate "2 Curate"
-  > A hand-written world of the 5–9 parts that matter, with the rest nested inside.
+module read "2 Read"
+  > The entry points, the most used files and what gets deployed. The map shows what exists, not why.
 module write "3 Write"
-  > Sections of prose that link to boxes and show embedded views of the part they discuss.
+  > A hand-written world of the 5 to 9 parts that matter, and prose that links to it.
 module check "4 Check"
-  > `scope check docs/` until it reports 0 errors.
-module publish "5 Publish"
-  > `scope serve` while writing; `scope build` for a site or a single page.
-map -> curate
-curate -> write
+  > `scope check docs/` until it reports 0 errors and no warning without a reason.
+module look "5 Look"
+  > Open the built page and fix what reads badly. A clean check does not mean a good diagram.
+map -> read
+read -> write
 write -> check
-check -> publish
+check -> look
 check -> write "fix"
 
 tour work "How the agent works"
   map               Start from a generated map instead of a blank page.
-  curate            Generated maps are complete, not readable. Curate the top level by hand.
-  write             Explain the system in sections. Show, do not redraw: embedded views of one world.
-  check -> write    Fix every error, and every warning that has no reason to stay.
-  publish           Hand back a page that opens in any browser, or a site.
+  read              Draw only what is in the code, and find out why it is there.
+  write             Curate the top level by hand. Embed views of one world instead of drawing it again.
+  check -> write    Fix every error and every dead link.
+  look              See it the way a reader will, then hand it over.
 :::
+
+Later, when the agent changes code that a document describes, it updates the document in the same
+change: it finds the nodes that mention the code, regenerates the map and corrects what is no longer
+true. `scope check` helps by reporting `src` files that have moved.
 
 ## The rules it follows
 
@@ -80,11 +95,10 @@ The skill's rules are the same advice we would give a person:
 3. **Edges at the right level.** Connect the most specific nodes, label them with
    what flows, and let the viewer fold them. Never draw the same edge twice at two
    levels.
-4. **Say what is real.** `status` for proposals and migrations, `src` for code.
+4. **Say what is real.** `src` for code, `status` for proposals and migrations.
 5. **Tours follow a request**, four to eight steps, edge steps for hand-offs.
-6. **Keep ids stable.** Rename labels, not ids, so links and views keep working.
+6. **Ids are permanent.** Rename labels, not ids, so links and views keep working.
 7. **Front matter on every page.**
-8. **`scope check` says 0 errors** before the work is handed back.
 
 Tip: Ask your agent to run `scope gen` in CI and to update the hand-written world
 in the same pull request as the code change. Reviewers then see the architecture

@@ -16,7 +16,8 @@ an embedded view, a definition list, a task list and a code block. Refuses to ov
 ## `scope check <files or folders...>`
 
 Prints every problem as `file:line: severity: message` (problems inside mounted files are
-reported at their own file and line), then a summary on stderr. Folders are searched
+reported at their own file and line), then a summary on stderr. It covers syntax, references,
+`[[links]]`, links to other pages, attribute values and `src` files that no longer exist. Folders are searched
 recursively for `.scope` files (skipping dot-folders, `node_modules` and earlier build output).
 **Exit code 1 if there is any error**, so it fits CI:
 
@@ -80,6 +81,16 @@ Re-running onto an existing file replaces only the block between `// scope:gen:b
 `// scope:gen:end` (and the generated summary lines). Prose around it, and styles, edges or
 tours added after the end marker, are kept. `src` paths are relative to the output file's
 folder, so keep the document next to the code it describes.
+
+It marks the files that most others import in amber, lists them above the diagram and visits them in
+the tour. TypeScript, JavaScript, Python, Go and Rust are read down to functions; a file in any other
+language is one box.
+
+## `scope skill [--global] [--dir <folder>] [--force]`
+
+Installs this skill into `.claude/skills/scope` of the current folder, or of your home folder with
+`--global`. For an agent that looks elsewhere, `--dir` names its skills folder. A copy that differs
+is only replaced with `--force`.
 
 ## Typical sessions
 

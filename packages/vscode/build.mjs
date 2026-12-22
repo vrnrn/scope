@@ -3,6 +3,7 @@ import { build } from 'esbuild';
 import { copyFileSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { skillFiles } from '../../scripts/skill-files.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const dist = join(root, 'dist');
@@ -19,6 +20,7 @@ await Promise.all([
     platform: 'node',
     target: 'node20',
     external: ['vscode'],
+    define: { __SCOPE_SKILL__: JSON.stringify(skillFiles()) },
   }),
   ...['webview', 'md-preview', 'standalone'].map((name) =>
     build({

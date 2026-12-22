@@ -25,6 +25,7 @@ repository, `npm run scope -- <command>` runs it in place.
 | `scope check <files or dirs…>` | print diagnostics; exit 1 on errors |
 | `scope serve <file.scope\|dir> [--port 5180] [--host 127.0.0.1] [--title T]` | live-reloading preview |
 | `scope gen <repoDir> [-o arch.scope] [options]` | a document generated from source code |
+| `scope skill [--global] [--dir D] [--force]` | installs the [skill for coding agents](agents.scope#install-it) |
 | `scope --help`, `scope --version` | |
 
 Table: Commands.
@@ -164,7 +165,7 @@ jobs:
 | Severity | Examples |
 |:---|:---|
 | error | a reference to a node that does not exist, an embedded view of an unknown world, a mount cycle or a missing mounted file |
-| warning | an unclosed code fence or front matter, a hidden world no view shows, a duplicate heading id, a link to a missing page |
+| warning | a `[[link]]` to a node that does not exist, a `src` file that is gone, a link to a missing page, an attribute or color that has no effect, an unclosed code fence or front matter, a hidden world no view shows, a duplicate heading id |
 
 Table: What check reports.
 

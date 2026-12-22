@@ -1,8 +1,9 @@
-// Bundle the CLI into dist/scope.mjs with the browser viewer inlined, so the CLI is self-contained.
+// Bundle the CLI into dist/scope.mjs with the browser viewer and the agent skill inlined, so the CLI is self-contained.
 // typescript and the tree-sitter grammars stay runtime dependencies (large, and the grammars are .wasm files).
 import { build } from 'esbuild';
 import { chmodSync, existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { skillFiles } from '../../../scripts/skill-files.mjs';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const viewer = here('../../../dist/scope.iife.js');
@@ -23,7 +24,7 @@ await build({
   logLevel: 'warning',
   external: ['typescript', '@vscode/tree-sitter-wasm'],
   banner: { js: '#!/usr/bin/env node' },
-  define: { __SCOPE_VIEWER__: JSON.stringify(readFileSync(viewer, 'utf8')) },
+  define: { __SCOPE_VIEWER__: JSON.stringify(readFileSync(viewer, 'utf8')), __SCOPE_SKILL__: JSON.stringify(skillFiles()) },
 });
 chmodSync(outfile, 0o755);
 console.log(`dist/scope.mjs ${(readFileSync(outfile).length / 1024).toFixed(1)} KB`);

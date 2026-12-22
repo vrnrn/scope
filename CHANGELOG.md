@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.4.0
+
+**The agent skill ships with Scope**
+- `scope skill` installs it into a project, `--global` into your home folder, `--dir` into another
+  agent's skills folder. A copy that differs is only replaced with `--force`.
+- In VS Code, **Scope: Add Agent Skill** does the same.
+- The skill now covers updating documents when code changes, looking at the result before handing it
+  over, and the mistakes agents make most. Its first example had a dead link and its advice on
+  generated maps in a site was wrong; both are fixed.
+
+**`scope check` finds more** (all as warnings, so CI jobs that pass keep passing)
+- `[[links]]` to boxes or worlds that do not exist.
+- `src` files that have moved or been deleted.
+- Attributes, statuses, colors and shapes that have no effect.
+- Links to missing `.scope` pages, which only site builds reported before.
+- A problem in a mounted file is printed once.
+
+**VS Code**
+- Edges, links and views that point into a mounted file are no longer marked as unknown.
+- The new warnings from `scope check` appear as you type, except the ones about missing files.
+
 ## 0.3.1
 
 - The VS Code extension is on the Marketplace as **Scope Diagrams**, with an icon.

@@ -1,6 +1,7 @@
 // The `scope` command line.
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, relative, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parseArgs, type ParseArgsConfig } from 'node:util';
 import pkg from '../package.json' with { type: 'json' };
 import { checkExpanded, checkFile, formatReport } from './check.ts';
@@ -10,6 +11,7 @@ import { starterDocument } from './init.ts';
 import { expandMounts, sourceOf } from './mount.ts';
 import { serve, serveSite } from './serve.ts';
 import { buildSite, scanSite } from './site.ts';
+import { installSkill } from './skill.ts';
 
 const HELP = `scope ${pkg.version} — zoomable architecture documents
 
@@ -22,6 +24,8 @@ Usage:
   scope check <files or dirs...>               Print diagnostics; exit 1 on errors (CI friendly)
   scope gen <repoDir> [-o arch.scope]          Generate an architecture document from a repository
         [--name X] [--depth N] [--include-tests] [--max-symbols 40] [--max-edges 1500] [--no-src]
+  scope skill [--global] [--dir D] [--force]   Teach a coding agent Scope: installs the skill into
+                                               .claude/skills (--global: in your home folder)
 
 Options:
   -h, --help       Show help
@@ -138,6 +142,7 @@ function check(argv: string[]): number {
   if (values.help) return help();
   if (!positionals.length) throw new UsageError('expected one or more .scope files or directories');
   const list = scopeFiles(positionals);
+  const seen = new Set<string>();
   let errors = 0;
   let warnings = 0;
   for (const f of list) {
@@ -147,7 +152,10 @@ function check(argv: string[]): number {
       continue;
     }
     for (const r of checkFile(f)) {
-      console.log(formatReport(r));
+      const text = formatReport(r);
+      if (seen.has(text)) continue; // a mounted file is checked on its own and again where it is mounted
+      seen.add(text);
+      console.log(text);
       if (r.severity === 'error') errors++;
       else warnings++;
     }
@@ -224,7 +232,7 @@ function init(argv: string[]): number {
   if (isDir(file)) file = resolve(file, 'architecture.scope');
   if (!file.endsWith('.scope')) file += '.scope';
   if (existsSync(file) && !values.force) throw new UsageError(`${rel(resolve(file))} already exists; pass --force to overwrite it`);
-  write(file, starterDocument());
+  write(file, starterDocument(undefined, basename(file)));
   const name = rel(resolve(file));
   const steps: [string, string][] = [
     [`scope serve ${name}`, 'open it in the browser; every save reloads'],
@@ -234,6 +242,21 @@ function init(argv: string[]): number {
   ];
   const w = Math.max(...steps.map(([c]) => c.length)) + 3;
   console.log(`wrote ${name} — a starter document that uses every feature once.\n\nNext:\n${steps.map(([c, d]) => `  ${c.padEnd(w)}${d}`).join('\n')}`);
+  return 0;
+}
+
+function skill(argv: string[]): number {
+  const { values, positionals } = args(argv, { global: { type: 'boolean', short: 'g' }, dir: { type: 'string' }, force: { type: 'boolean', short: 'f' } });
+  if (values.help) return help();
+  if (positionals.length) throw new UsageError(`unexpected "${positionals[0]}"; choose another skills folder with --dir`);
+  if (values.global && values.dir) throw new UsageError('use either --global or --dir');
+  const { dir, result } = installSkill(values.dir ?? join(values.global ? homedir() : '.', '.claude/skills'), values.force);
+  const where = rel(resolve(dir));
+  if (result === 'differs') {
+    throw new UsageError(`${where} already has a different copy of the skill (older, or edited); pass --force to replace it`);
+  }
+  if (result === 'current') console.log(`${where} is up to date`);
+  else console.log(`${result} ${where}\n\nAsk your agent to "document this repository with Scope". A session that is already open may need a restart to see the skill.`);
   return 0;
 }
 
@@ -255,6 +278,8 @@ async function main(argv: string[]): Promise<number> {
       return gen(rest);
     case 'init':
       return init(rest);
+    case 'skill':
+      return skill(rest);
     case '-v':
     case '--version':
       console.log(pkg.version);

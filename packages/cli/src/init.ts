@@ -1,6 +1,7 @@
 // `scope init`: a starter document that teaches the format by using every part of it once.
 
-export function starterDocument(date = new Date().toISOString().slice(0, 10)): string {
+/** `file` is the name it is saved under: its one `src` link points to the document itself, so `scope check` finds it. */
+export function starterDocument(date = new Date().toISOString().slice(0, 10), file = 'architecture.scope'): string {
   return `---
 title: Bookshelf — architecture
 description: How the Bookshelf lending service is put together. A starter document: edit it into your own.
@@ -35,7 +36,7 @@ system platform "Platform"
       > Finding books.
       fn search(query: string, page: number): Book[]
         > Full-text search over titles and authors, ranked by how often a book is borrowed.
-      fn get(id: BookId): Book {src: "src/catalog.ts:12"}
+      fn get(id: BookId): Book {src: "${file}:1"}
         > One book with live availability. Cached for 60 seconds.
       search -> get "details"
     module loans "Loans"

@@ -1,9 +1,9 @@
 {
   "name": "@scope/view",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Scope viewer: infinite semantic-zoom canvas renderer, document renderer and <scope-view> element.",
   "type": "module",
   "exports": { ".": { "types": "./src/index.ts", "import": "./src/index.ts" } },
-  "dependencies": { "@scope/core": "0.3.1" },
+  "dependencies": { "@scope/core": "0.4.0" },
   "license": "MIT"
 }

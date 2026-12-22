@@ -564,7 +564,7 @@ function scanDefinitions(L: SrcLine[], ctx: Ctx): InlineEnv {
 }
 
 /** Every inline run in `blocks`, in document order (not inside worlds). */
-function eachInline(blocks: Block[], fn: (c: Inline[]) => void) {
+export function eachInline(blocks: Block[], fn: (c: Inline[]) => void) {
   const deep = (c: Inline[]) => {
     fn(c);
     for (const x of c) if ('c' in x) deep(x.c);
@@ -686,7 +686,7 @@ export function viewWorld(worlds: World[], id: string | null, line: number): Wor
 }
 
 /** Same lookup as `findNode` in index.ts (kept here to avoid an import cycle). */
-function findNodeIn(world: World, ref: string): number {
+export function findNodeIn(world: World, ref: string): number {
   const exact = world.nodes.findIndex((n) => n.path === ref);
   if (exact >= 0) return exact;
   const byId = new Map<string, number>();

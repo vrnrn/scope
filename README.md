@@ -111,8 +111,8 @@ You need Node 22 or newer. `gen` reads TypeScript, JavaScript, Python, Go and Ru
 <scope-view src="architecture.scope" world="payments" focus="gateway.auth"></scope-view>
 ```
 
-**With a coding agent.** [`skills/scope`](skills/scope) teaches it to map a repository, write the
-document around the map, and check it.
+**With a coding agent.** `npx @vrnrn/scope skill` installs a [skill](skills/scope) that teaches it to map
+a repository, write the document around the map, check it, and keep it true as the code changes.
 
 ## How it stays fast at any depth
 
@@ -136,7 +136,7 @@ the story with a live one.
 |---|---|
 | [`packages/core`](packages/core) | Parser, nested layout, mount resolver. No DOM. |
 | [`packages/view`](packages/view) | Canvas renderer, viewer, document renderer, `<scope-view>`. |
-| [`packages/cli`](packages/cli) | `scope init`, `build`, `check`, `serve`, `gen`, and the site builder. |
+| [`packages/cli`](packages/cli) | `scope init`, `build`, `check`, `serve`, `gen`, `skill`, and the site builder. |
 | [`packages/vscode`](packages/vscode) | The VS Code extension. |
 | [`skills/scope`](skills/scope) | The agent skill. |
 | [`site`](site) | [scope.vrnrn.com](https://scope.vrnrn.com): the landing page, and docs written in Scope. |

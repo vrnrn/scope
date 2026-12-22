@@ -1,6 +1,6 @@
 ---
 name: scope
-description: Write and maintain Scope documents (.scope), a text format for architecture docs with diagrams you can zoom into, and build them into a searchable docs site. Use whenever someone asks you to document a system, an architecture or a codebase; to draw an architecture, system, service or component diagram; to explain how a repository fits together or onboard someone onto it; to write a design doc, RFC, ADR or technical overview; or to create, edit, check or publish .scope files. Also use when a repository already contains .scope files, a `scope` command or a docs folder built with Scope.
+description: Write and maintain Scope documents (.scope), a text format for architecture docs with diagrams you can zoom into, and build them into a searchable docs site. Use when someone asks to document a system, an architecture or a codebase; to draw an architecture, system, service or component diagram; to explain how a repository fits together or onboard someone onto it; to write a design doc, RFC, ADR or technical overview; or to create, edit, check or publish .scope files. Also use when you change code in a repository that already has .scope files, so its docs stay true. Not for diagrams the user wants in another format, such as Mermaid.
 ---
 
 # Scope
@@ -11,72 +11,97 @@ to single functions. The reader zooms, and the zoom level sets the level of deta
 link to any box (`[[api.auth]]`) and embed live views of the world framed on one part
 (`![[shop/api.auth]]`).
 
-Before writing, open the reference you need:
+```scope
+::: Shop {id: shop, dir: right}
+actor customer "Customer"
+service api "API" {src: "../src/server.ts"}
+  > Public HTTP API. Stateless.
+  fn placeOrder(cart: Cart): Order
+    > Prices the cart and stores the order in one transaction.
+store db "Postgres"
 
-- Syntax, complete and compact: [references/format.md](references/format.md)
-- Patterns (service map, request tour, data model, codebase map, design doc, ADR):
-  [references/recipes.md](references/recipes.md)
-- Every command and flag: [references/cli.md](references/cli.md)
+customer -> api "HTTPS"
+api.placeOrder => db "writes"
+:::
 
-## Get the CLI
-
-Check first whether the project has it (`scope` on the PATH, a `devDependency`, or a checkout).
-
-```bash
-npx @vrnrn/scope --help            # run without installing (Node >= 22)
-npm install -g @vrnrn/scope        # or install the `scope` command
+Every write goes through [[api.placeOrder]].
 ```
 
-From a checkout of the Scope repository: `npm run build` once at the root, then
-`node packages/cli/dist/scope.mjs <command>` (or `npm run scope -- <command>`).
+Open the reference you need before writing:
 
-## Workflow
+- [references/format.md](references/format.md): the complete syntax, and the mistakes to avoid
+- [references/recipes.md](references/recipes.md): documents to start from (service map, request
+  tour, data model, codebase map, design doc, ADR, docs site)
+- [references/cli.md](references/cli.md): every command and flag
 
-1. **Map the code.** For an existing repository, start from a generated map instead of a blank
-   page: `scope gen . -o docs/map.scope`. It draws packages, folders, files, classes and
-   functions with their signatures, doc comments, import and call edges, and `src` links.
-2. **Curate.** Generated maps are complete, not readable. Write the document readers need as a
-   separate, hand-written world: name the 5–9 parts that matter at the top level, nest the
-   rest, and keep the generated map as a reference page (or mount parts of it with `@ path`).
-   Re-running `gen` only replaces its own `// scope:gen:begin … end` block.
-3. **Write the prose.** Explain the system in sections. Refer to boxes with `[[ref]]`, and show
-   the part each section is about with an embedded view, `![[world/path|Caption]]`, instead of
-   drawing another diagram.
-4. **Check.** `scope check docs/` until it reports `0 errors`. Fix warnings too unless there
-   is a reason not to (an unused hidden world, a link to a page that is not written yet).
-5. **Publish.** `scope serve docs/` while writing (live reload), `scope build docs/ -o site/`
-   for a static site with navigation and search, or `scope build page.scope` for one
-   self-contained HTML file.
+Run the CLI with `npx @vrnrn/scope <command>` (Node 22 or newer), or `scope <command>` where the
+project or the machine has it installed.
+
+## Documenting a repository
+
+1. **Map the code.** `npx @vrnrn/scope gen . -o docs/map.scope` draws packages, folders, files,
+   classes and functions with signatures, doc comments, imports, calls and `src` links. It reads
+   functions from TypeScript, JavaScript, Python, Go and Rust; other languages stop at files, so
+   read that code yourself.
+2. **Read before you draw.** The map shows what exists, not why. Open the entry points, the most
+   imported files (the map marks them amber) and the config that says what gets deployed. Draw
+   only parts and connections you found in the code. If you are inferring, say so in the prose.
+3. **Write the document.** A generated map is complete, not readable. Write a second, hand-made
+   world with the 5 to 9 parts that matter at the top level and the rest nested inside, and
+   sections of prose around it. Mount the map under the part it details (`@ ./map.scope`).
+4. **Check, look, hand over.** See below.
+
+## Keeping a document true
+
+When you change code that a `.scope` file describes, update the document in the same change:
+
+1. Find what mentions it: search the `.scope` files for the path, the function and the service name.
+2. If there is a generated map, run its `scope gen` command again with the same options. Only the
+   text between `// scope:gen:begin` and `// scope:gen:end` is replaced; never edit inside it.
+3. Edit the hand-written nodes, notes, edges and prose that are no longer true. Keep ids, because
+   links and views point to them. Remove `status: planned` or `new` from what has shipped.
+4. Run `scope check`. It reports `src` files that have moved and links to boxes that are gone.
+
+## Check it, then look at it
+
+`npx @vrnrn/scope check docs/` must report **0 errors**. Fix the warnings too: each one is a dead
+link, a missing source file or an attribute that does nothing. If one has to stay, say why.
+
+A clean check does not mean a good diagram. If you can open a browser or take screenshots, run
+`npx @vrnrn/scope build docs/page.scope -o <temporary folder>/page.html` and look at the whole
+diagram, then at one deep part (`page.html#world/path.to.node`). Fix what you see:
+
+| What you see | What to do |
+|---|---|
+| more than about 9 boxes at the top | group them under a parent |
+| a thin strip, or a tall column | change the world's `dir`, or set `{layout: grid}` on a parent |
+| long labels cut short | make the label a short noun and move the rest to the note |
+| a tangle of arrows | connect the specific child nodes; drop edges that explain nothing |
+
+If you cannot look at it, say that you have not seen it rendered.
 
 ## Rules that keep documents good
 
 1. **One world, many views.** Describe a system once. Every other figure is an embedded view
    of that world (`![[shop/payments]]`), so the pictures can never disagree. Use
    `{hidden: true}` on a world that should only appear through its views.
-2. **Detail goes in notes.** A `>` line under a node is drawn small and becomes readable as
-   the reader zooms in. Put the "what does this do and why" there, not in the label. Labels
-   stay short nouns.
+2. **Detail goes in notes.** Labels are short nouns. What a part does and why goes in the `>` line
+   under it, which becomes readable as the reader zooms in.
 3. **Edges at the right level.** Connect the most specific nodes you know (`checkout.charge
-   -> payments.api`); the viewer folds edges onto whatever is visible. Do not also draw the
-   same edge between the parents. Label edges with what flows (`"orders"`, `"HTTPS"`), and use
-   the arrow that says how: `->` call, `~>` async event, `=>` data, `--` association.
-4. **Say what is real.** Mark parts with `{status: planned | new | changed | deprecated}`;
-   in design docs this is how readers see the proposal against what exists. Give code-backed
-   nodes `{src: "path/file.ts:42"}`.
-5. **Tours follow a request.** A tour is a story: one request or job from the outside in,
-   one step per hop, edge steps (`web -> api  caption`) for the hand-offs. Four to eight steps.
-6. **Keep ids stable.** Links, embedded views, tours and deep links (`page.html#world/path`)
-   all use ids. Rename the label (`service api "Public API"`), not the id. Give every world
-   an explicit `{id: …}`.
-7. **Front matter for every page.** `title`, a one-line `description`, `status` for design
-   docs. Pages that only exist to be mounted need no title (they become fragments, not pages).
-8. **Run `scope check` until it says 0 errors** before you hand the work back, and say how
-   many warnings remain and why.
+   -> payments.api`); the viewer folds edges onto whatever is visible. Do not draw the same edge
+   again between the parents. Label edges with what flows (`"orders"`), and use the arrow that
+   says how: `->` call, `~>` event, `=>` data, `--` association.
+4. **Say what is real.** Give code-backed nodes `{src: "../src/file.ts:42"}`, relative to the
+   document. In design docs mark parts `{status: planned | new | changed | deprecated}`.
+5. **Tours follow a request.** One request or job from the outside in, four to eight steps, with
+   edge steps (`web -> api  caption`) for the hand-offs.
+6. **Ids are permanent.** To rename something, change its label (`service api "Public API"`).
+   Give every world an explicit `{id: …}`.
+7. **Front matter on every page.** `title` and a one-line `description`; `status` for design docs.
 
-## What to tell people
+## Handing it over
 
-- Open a document with `scope serve file.scope` (or the folder) and zoom with the scroll wheel
-  or pinch; `t` starts the tour.
-- The VS Code extension gives a live preview, outline, completion, diagnostics and
-  click-to-source; ```` ```scope ```` fences also render in Markdown previews there.
-- A built site is plain static files: host the output folder anywhere.
+Say which files you wrote, what `scope check` reported, and how to open them:
+`npx @vrnrn/scope serve docs/`, then scroll or pinch to zoom, and press `t` for the tour. In
+VS Code, the Scope Diagrams extension shows a live preview. `npx @vrnrn/scope build docs/ -o site/`
+makes a static site that can be hosted anywhere.

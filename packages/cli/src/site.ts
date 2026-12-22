@@ -140,7 +140,7 @@ export function loadPage(root: string, src: string): SitePage {
     group: src.includes('/') ? src.slice(0, src.lastIndexOf('/')) : '',
     source,
     doc,
-    reports: [...checkExpanded(expanded), ...linkReports(source, expanded.lines)],
+    reports: checkExpanded(expanded),
     files: expanded.files,
   };
 }
@@ -259,32 +259,6 @@ function landingHtml(title: string, groups: NavGroup[], root: string): string {
 <header class="landing-hero"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(summary)}</p></header>
 ${sections.join('\n')}
 </div>`;
-}
-
-// ------------------------------------------------------------------ links
-
-const LINK = /\]\(\s*([^)\s]+?\.scope)(?:#[^)\s]*)?(?:\s+"[^"]*")?\s*\)/g;
-
-/** Warnings for links to .scope files that do not exist. */
-function linkReports(source: string, lines: { file: string; line: number }[]): Report[] {
-  const out: Report[] = [];
-  source.split('\n').forEach((text, i) => {
-    for (const m of text.matchAll(LINK)) {
-      const href = m[1];
-      if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(href)) continue;
-      const at = lines[i];
-      if (!at) continue;
-      let path = href;
-      try {
-        path = decodeURI(href);
-      } catch {
-        // keep as written
-      }
-      if (path.startsWith('/') || exists(resolve(dirname(at.file), path))) continue; // site-root links are not checked
-      out.push({ file: at.file, line: at.line, severity: 'warning', message: `Link to a missing page "${href}"` });
-    }
-  });
-  return out;
 }
 
 function exists(p: string): boolean {

@@ -17,7 +17,7 @@ tags: payments, architecture
 
 # Payments platform
 
-Checkout calls the [[pay.gateway|gateway]], which hands work to the ledger.
+Checkout calls the [[pay/gateway|gateway]], which hands work to the ledger.
 
 ::: Payments {id: pay, dir: right, height: 60}
 actor shopper "Shopper"
@@ -185,7 +185,7 @@ a -- b "label"      association (no arrowhead)
 a <-> b "label"     two-way
 a -> b -> c         chain
   -> b              under a node: from the enclosing node
-a -> b {style: dotted, color: red}   style: solid | dashed | dotted
+a -> b {style: dotted, color: red, weight: 2}   style: solid | dashed | dotted
 ```
 
 Edges may connect any two nodes at any depth; when an end is not visible, the edge folds onto
@@ -230,10 +230,26 @@ tour checkout "Place an order"
   children (CLI, site builder and VS Code resolve it). Its styles, kinds and tours are hoisted.
   A mounted file without a `title` is a fragment: built, but not listed in a site's navigation.
 
-## Diagnostics worth knowing
+## Mistakes to avoid
 
-Errors: unknown reference, unknown world or node in an embedded view, unclosed world,
-unreadable world line, edge without a source outside a node. Warnings: duplicate id among
-siblings, note not under a node, unclosed code block or `+++` section, unclosed front matter,
-footnote defined twice, hidden world with no view, link to a missing `.scope` page (site
-builds).
+| Written | Problem | Write |
+|---|---|---|
+| `service my.api`, `service 3scale`, `service Order API` | ids have no dots or spaces and do not start with a digit | `service my_api "my.api"` |
+| `lambda resize "Resize"` | unknown kind | declare it first (`kind lambda { color: orange }`), or use a built-in kind |
+| `fn map<T>(xs: T[]): T[]` | no type parameters after the name | `fn map(xs: T[]): T[]` |
+| `service api // the API` | a comment needs its own line | `// the API` on the line above |
+| `a --> b`, `a -->\|x\| b` | Mermaid arrows | `a -> b "x"` |
+| `api -> db` with two nodes called `db` | the short name is ambiguous | `api -> orders.db` |
+| `{tech: "Go"}` | unknown attributes do nothing | put it in the note |
+| `> note` at the left edge | a note belongs to the node above it | indent it under the node |
+
+## What `scope check` reports
+
+**Errors** (exit code 1): a line it cannot read, an edge or tour step to an unknown node, an
+embedded view of an unknown world or node, an edge without a source outside a node, an unclosed
+world, a mount that is missing, has no world or includes itself.
+
+**Warnings:** a `[[link]]` to an unknown world or node; a `src` file that does not exist; a link to a
+missing `.scope` page; an unknown attribute, status, color, shape or layout; a duplicate id among
+siblings; a note not under a node; a hidden world with no view; an unclosed code block, `+++` section
+or front matter; a heading id used twice; a footnote defined twice or never used.

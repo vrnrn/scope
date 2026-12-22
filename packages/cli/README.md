@@ -85,7 +85,14 @@ document problems; use `scope check <dir>` in CI.
 ### `scope check <files or dirs...>`
 
 Prints every diagnostic as `file:line: severity: message` — including problems in mounted files,
-reported at their own file and line — and a summary on stderr. Exit code 1 if there is any error.
+reported at their own file and line — and a summary on stderr. Exit code 1 if there is any error. Warnings cover `[[links]]` to nodes that do
+not exist, `src` files that are gone, links to missing pages and attributes that have no effect.
+
+### `scope skill [--global] [--dir <folder>] [--force]`
+
+Installs the [skill for coding agents](https://scope.vrnrn.com/docs/agents) into `.claude/skills/scope` of
+the current folder, of your home folder (`--global`), or into another agent's skills folder (`--dir`). A copy
+that is already there and differs is only replaced with `--force`.
 
 ### `scope serve <file.scope|dir> [--port 5180] [--host 127.0.0.1] [--title T]`
 

@@ -17,9 +17,9 @@ npm test
 |---|---|
 | `packages/core` | Parser, layout, mount resolver. No DOM. |
 | `packages/view` | Canvas renderer, viewer, document renderer, `<scope-view>`. |
-| `packages/cli` | `scope init / build / check / serve / gen`, the site builder. |
+| `packages/cli` | `scope init / build / check / serve / gen / skill`, the site builder. |
 | `packages/vscode` | The extension. |
-| `skills/scope` | The agent skill. |
+| `skills/scope` | The agent skill. The CLI and the VS Code extension carry a copy made at build time. |
 | `site/` | scope.vrnrn.com: the landing page, and docs written in Scope. |
 | `examples/` | Example documents; every one must pass `scope check`. |
 | `docs/` | The format spec, the architecture notes and the product plan. |

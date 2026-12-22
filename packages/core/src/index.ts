@@ -1,5 +1,6 @@
 export * from './types.ts';
 export { parse, isHidden } from './parse.ts';
+export { lint, COLORS } from './lint.ts';
 export { parseInline, inlineText } from './inline.ts';
 export { parseWorld, resolveRef, slug, indentOf } from './world.ts';
 export { layoutWorld, liftPair, METRICS, type NodeLayout, type WorldLayout, type Route } from './layout.ts';

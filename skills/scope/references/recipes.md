@@ -103,14 +103,17 @@ orders => db.Order "writes"
 ## A codebase map from `scope gen`
 
 ```bash
-scope gen . -o docs/map.scope --depth 4      # packages → folders → files → symbols
 scope gen . -o docs/map.scope                # re-run any time: only the generated block changes
+scope gen . -o docs/map.scope --depth 3      # a very large repository: stop at a level, edges fold up
 ```
 
 Then write `docs/index.scope` by hand: a short curated world for the big picture, with the
 generated map mounted under the part it describes, so readers can zoom from the story into the
-real code. The generated file has no `title`, so in a site it is a fragment of the page that
-mounts it rather than a page of its own.
+real code. The generated file starts with a `title`, so a site lists it as a page of its own.
+Delete that line to make it only a part of the page that mounts it; `scope gen` does not put it back.
+
+The map names files after their file name: `server.ts` is `server_ts`. Link to one by the shortest
+name that is unique, such as `[[server_ts|server.ts]]` or `[[code.api.server_ts|server.ts]]`.
 
 ```text
 ::: Overview {id: overview}
@@ -238,7 +241,7 @@ docs/
   guides/index.scope     names and leads the "Guides" group
   guides/setup.scope
   adr/adr-007.scope
-  map.scope              generated, mounted by architecture.scope → a fragment, not a page
+  map.scope              generated, title removed, mounted by architecture.scope → not a page of its own
 ```
 
 `scope serve docs/` while writing, `scope check docs/` in CI, `scope build docs/ -o site/` to

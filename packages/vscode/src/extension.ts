@@ -1,8 +1,10 @@
 import * as vscode from 'vscode';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { dirname, isAbsolute, resolve as resolvePath } from 'node:path';
-import { expandMounts, parse, sourceOf, type MountHost, type ScopeDoc } from '@scope/core';
+import { homedir } from 'node:os';
+import { dirname, isAbsolute, join, resolve as resolvePath } from 'node:path';
+import { expandMounts, lint, parse, sourceOf, type MountHost, type Diagnostic, type ScopeDoc } from '@scope/core';
+import { installSkill } from '../../cli/src/skill.ts';
 import {
   completionAt,
   describeNode,
@@ -409,6 +411,48 @@ const languageFeatures: vscode.DocumentSymbolProvider &
   },
 };
 
+/** Problems on the document's own lines, with its mounts in place so references into them resolve. */
+function problems(document: vscode.TextDocument): Diagnostic[] {
+  const { text, origin } = previewSource(document);
+  const doc = parse(text);
+  return [...doc.diagnostics, ...lint(doc, text)].flatMap((d) => {
+    const at = origin(d.line);
+    return at?.file === document.uri.fsPath ? [{ ...d, line: at.line }] : [];
+  });
+}
+
+// ------------------------------------------------------------------ agent skill
+
+async function addSkill() {
+  type Item = vscode.QuickPickItem & { skills: string };
+  const items: Item[] = [
+    ...(vscode.workspace.workspaceFolders ?? [])
+      .filter((f) => f.uri.scheme === 'file')
+      .map((f) => ({ label: f.name, description: '.claude/skills', detail: 'Only this project. Commit it to share it with your team.', skills: join(f.uri.fsPath, '.claude/skills') })),
+    { label: 'All my projects', description: '~/.claude/skills', detail: 'Your home folder on this computer.', skills: join(homedir(), '.claude/skills') },
+  ];
+  const picked = await vscode.window.showQuickPick(items, { title: 'Add the Scope skill for coding agents', placeHolder: 'Where should the skill go?' });
+  if (!picked) return;
+  try {
+    let done = installSkill(picked.skills);
+    if (done.result === 'differs') {
+      const replace = 'Replace';
+      const answer = await vscode.window.showWarningMessage(
+        'A different copy of the Scope skill is already there.',
+        { modal: true, detail: `${done.dir}\n\nIt is an older version, or someone edited it. Replacing it discards any edits.` },
+        replace,
+      );
+      if (answer !== replace) return;
+      done = installSkill(picked.skills, true);
+    }
+    const open = 'Open SKILL.md';
+    const message = done.result === 'current' ? 'The Scope skill is already up to date.' : `Scope skill ${done.result}. Ask your coding agent to document this repository with Scope.`;
+    if ((await vscode.window.showInformationMessage(message, open)) === open) await vscode.window.showTextDocument(vscode.Uri.file(join(done.dir, 'SKILL.md')));
+  } catch (e) {
+    void vscode.window.showErrorMessage(`Could not add the Scope skill: ${(e as Error).message}`);
+  }
+}
+
 // ------------------------------------------------------------------ activation
 
 export function activate(context: vscode.ExtensionContext) {
@@ -421,7 +465,7 @@ export function activate(context: vscode.ExtensionContext) {
     if (document.isClosed) return;
     diagnostics.set(
       document.uri,
-      analyze(document).doc.diagnostics.map((d) => {
+      problems(document).map((d) => {
         const diagnostic = new vscode.Diagnostic(lineRange(document, d.line), d.message, SEVERITY[d.severity]);
         diagnostic.source = 'scope';
         return diagnostic;
@@ -452,6 +496,7 @@ export function activate(context: vscode.ExtensionContext) {
       const document = await targetDocument(uri);
       if (document) await exportHtml(extensionUri, document);
     }),
+    vscode.commands.registerCommand('scope.addSkill', addSkill),
 
     vscode.window.registerWebviewPanelSerializer(VIEW_TYPE, {
       async deserializeWebviewPanel(panel, state: PreviewState | undefined) {
