@@ -177,6 +177,7 @@ palette:
   --scope-muted: #8f9ab3;
   --scope-accent: #6fe3bd;  /* focus and highlights */
   --scope-edge: #56607a;
+  --scope-tint: 2;          /* boxes take twice as much of their kind's colour (1 to 5) */
   --scope-font: system-ui;
   --scope-mono: ui-monospace;
 }

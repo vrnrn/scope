@@ -140,7 +140,7 @@ export class WorldViewer {
   }
 
   measurer(): Measurer {
-    return (text, size, bold, mono) => this.textCache.width(text, size, bold, mono);
+    return (text, size, bold, mono) => this.textCache.layoutWidth(text, size, bold, mono);
   }
 
   /** Replace the world (e.g. after an edit) while keeping the view on the same node where possible. */

@@ -1,5 +1,5 @@
 import type { World } from './types.ts';
-import { approxMeasure, wrap, type Measurer } from './measure.ts';
+import { approxMeasure, fitLine, wrap, type Measurer } from './measure.ts';
 
 /**
  * Every node lives in the *interior frame* of its parent. A container maps its own
@@ -95,11 +95,11 @@ export function layoutWorld(world: World, measure: Measurer = approxMeasure): Wo
       // ---- leaf
       const lw = measure(n.label, M.label, true, mono);
       const sigW = n.signature ? measure(n.signature, M.sig, false, true) : 0;
-      let w = clamp(Math.max(lw, sigW) + 2 * M.pad, M.minLeafW, M.maxLeafW);
+      let w = Math.max(clamp(lw + 2 * M.pad, M.minLeafW, M.maxLeafW), Math.min(sigW + 2 * M.pad, M.maxNoteW));
       if (n.noteText) w = Math.max(w, Math.min(M.maxNoteW, 150 + Math.sqrt(n.noteText.length) * 6));
       const inner = w - 2 * M.pad;
       const labelLines = wrap(n.label, inner, M.label, measure, true, mono);
-      const sig = n.signature;
+      const sig = n.signature && fitLine(n.signature, inner, M.sig, measure);
       const noteLines = n.noteText ? wrap(n.noteText, inner, M.note, measure) : [];
       let h = M.pad * 2 + labelLines.length * M.label * M.labelLH;
       if (sig) h += M.sig * 1.5;

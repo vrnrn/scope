@@ -31,6 +31,8 @@ export type Theme = {
   focus: string;
   font: string;
   mono: string;
+  /** How strongly boxes take their kind's colour: 1 is the default, 2 twice as strong. */
+  tint: number;
 };
 
 export const LIGHT: Theme = {
@@ -44,6 +46,7 @@ export const LIGHT: Theme = {
   focus: '#2563eb',
   font: 'Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
   mono: 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace',
+  tint: 1,
 };
 
 export const DARK: Theme = {
@@ -63,22 +66,23 @@ export type Paint = { fill: string; inner: string; stroke: string; accent: strin
 const paintCache = new Map<string, Paint>();
 
 export function paintFor(hue: string, theme: Theme): Paint {
-  const key = `${hue}|${theme.dark}|${theme.bg}`;
+  const key = `${hue}|${theme.dark}|${theme.bg}|${theme.tint}`;
+  const t = theme.tint;
   let p = paintCache.get(key);
   if (p) return p;
   const base = parseHex(HUES[hue] ?? (hue.startsWith('#') ? hue : HUES.slate));
   const bg = parseHex(theme.bg);
   if (theme.dark) {
     p = {
-      fill: hex(mix(base, bg, 0.84)),
-      inner: hex(mix(base, bg, 0.92)),
+      fill: hex(mix(base, bg, 1 - 0.16 * t)),
+      inner: hex(mix(base, bg, 1 - 0.08 * t)),
       stroke: hex(mix(base, bg, 0.45)),
       accent: hex(mix(base, [255, 255, 255], 0.35)),
     };
   } else {
     p = {
-      fill: hex(mix(base, [255, 255, 255], 0.9)),
-      inner: hex(mix(base, [255, 255, 255], 0.955)),
+      fill: hex(mix(base, [255, 255, 255], 1 - 0.1 * t)),
+      inner: hex(mix(base, [255, 255, 255], 1 - 0.045 * t)),
       stroke: hex(mix(base, [255, 255, 255], 0.42)),
       accent: hex(mix(base, [0, 0, 0], 0.25)),
     };
@@ -116,5 +120,6 @@ export function themeFromElement(el: Element, base: Theme): Theme {
     focus: v('--scope-accent') || base.focus,
     font: v('--scope-font') || base.font,
     mono: v('--scope-mono') || base.mono,
+    tint: Math.max(0, Math.min(5, Number(v('--scope-tint') || base.tint))) || base.tint,
   };
 }

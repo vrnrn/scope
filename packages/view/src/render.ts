@@ -75,9 +75,18 @@ const LEG1 = 9.5;
 const MAX_DRAW = 9000;
 
 /** Canvas text measurement, cached at 100px and scaled linearly. */
+/** The sizes a string is measured at when its font has optical sizes, smallest first. */
+const REF = [8, 20, 100];
+
+/**
+ * Text widths per unit of font size. Most fonts scale linearly, so one measurement does. Fonts with optical
+ * sizes do not: Apple's system font is about 20% wider per unit at 8 px than at 100 px. For those a string is
+ * measured at a few sizes, and widths in between are read off a line in log(size).
+ */
 export class TextCache {
   private ctx: CanvasRenderingContext2D;
-  private cache = new Map<string, number>();
+  private cache = new Map<string, number[]>();
+  private optical = new Map<string, boolean>();
   private theme: Theme;
   constructor(theme: Theme) {
     // a private context: measuring must never disturb the drawing context's font state
@@ -86,20 +95,53 @@ export class TextCache {
     this.theme = theme;
   }
   setTheme(t: Theme) {
-    if (t.font !== this.theme.font || t.mono !== this.theme.mono) this.cache.clear();
+    if (t.font !== this.theme.font || t.mono !== this.theme.mono) {
+      this.cache.clear();
+      this.optical.clear();
+    }
     this.theme = t;
   }
-  width(text: string, size: number, bold: boolean, mono: boolean): number {
-    const key = (bold ? 'b' : 'r') + (mono ? 'm' : 's') + text;
-    let w = this.cache.get(key);
-    if (w === undefined) {
-      this.ctx.font = fontStr(100, bold, mono, this.theme);
-      w = this.ctx.measureText(text).width;
-      if (this.cache.size > 50000) this.cache.clear();
-      this.cache.set(key, w);
-    }
-    return (w * size) / 100;
+  private at(px: number, text: string, bold: boolean, mono: boolean): number {
+    this.ctx.font = fontStr(px, bold, mono, this.theme);
+    return this.ctx.measureText(text).width / px;
   }
+  /** Widths per unit of size at each REF size, or a single one for a font that scales linearly. */
+  private units(text: string, bold: boolean, mono: boolean): number[] {
+    const face = (bold ? 'b' : 'r') + (mono ? 'm' : 's');
+    const key = face + text;
+    let u = this.cache.get(key);
+    if (u) return u;
+    let optical = this.optical.get(face);
+    if (optical === undefined) {
+      const probe = 'Hamburgefonstiv 0123456789';
+      const big = this.at(REF[2], probe, bold, mono);
+      optical = Math.abs(this.at(REF[0], probe, bold, mono) - big) > big * 0.02;
+      this.optical.set(face, optical);
+    }
+    u = optical ? REF.map((px) => this.at(px, text, bold, mono)) : [this.at(REF[2], text, bold, mono)];
+    if (this.cache.size > 50000) this.cache.clear();
+    this.cache.set(key, u);
+    return u;
+  }
+  /** Width of `text` drawn at `size` pixels. */
+  width(text: string, size: number, bold: boolean, mono: boolean): number {
+    return size * unitAt(this.units(text, bold, mono), size);
+  }
+  /** Width to lay text out with: boxes scale with the zoom, so they must fit the text at its widest. */
+  layoutWidth(text: string, size: number, bold: boolean, mono: boolean): number {
+    return size * Math.max(...this.units(text, bold, mono));
+  }
+}
+
+/** Width per unit at `size`, from widths per unit measured at the REF sizes. */
+export function unitAt(units: number[], size: number): number {
+  if (units.length === 1 || size <= REF[0]) return units[0];
+  for (let i = 1; i < REF.length; i++) {
+    if (size > REF[i]) continue;
+    const t = Math.log(size / REF[i - 1]) / Math.log(REF[i] / REF[i - 1]);
+    return units[i - 1] + (units[i] - units[i - 1]) * t;
+  }
+  return units[units.length - 1];
 }
 
 export function fontStr(px: number, bold: boolean, mono: boolean, t: Theme) {

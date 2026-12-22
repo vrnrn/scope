@@ -4,13 +4,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta http-equiv="Content-Security-Policy" content="{{CSP_META}}" />
-    <title>Scope: architecture documents you can zoom into</title>
-    <meta name="description" content="Scope is a plain-text format for design docs whose diagrams have unbounded depth. Zoom from the whole system to one function and read what it does. Open source, offline, {{GZIP_KB}} KB." />
-    <meta name="color-scheme" content="dark light" />
-    <meta name="theme-color" content="#0f1626" media="(prefers-color-scheme: dark)" />
-    <meta name="theme-color" content="#eef1f7" media="(prefers-color-scheme: light)" />
+    <title>Scope: architecture docs you can zoom into</title>
+    <meta name="description" content="Scope turns a plain-text file into one diagram that goes all the way down, from the whole system to a single function. Open source." />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#c3e0f0" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0c2536" media="(prefers-color-scheme: dark)" />
     <meta property="og:title" content="Scope" />
-    <meta property="og:description" content="Write the system once as text. Zoom from the whole platform down to one function, and read what it does." />
+    <meta property="og:description" content="Architecture docs you can zoom into, from the whole system down to one function." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://scope.vrnrn.com/" />
     <link rel="canonical" href="https://scope.vrnrn.com/" />
@@ -25,12 +25,11 @@
 
     <header class="bar">
       <a class="mark" href="/" aria-label="Scope home">
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="5.2" /><circle class="dot" cx="12" cy="12" r="1.8" /></svg>
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect class="m0" width="24" height="24" rx="5" /><rect class="m1" x="4" y="8" width="12" height="12" rx="3" /><rect class="m2" x="7" y="14" width="3.6" height="3.6" rx="1.1" /></svg>
         <span>Scope</span>
       </a>
       <nav class="links" aria-label="Site">
         <a href="/docs/">Docs</a>
-        <a href="/docs/getting-started.html">Get started</a>
         <a href="https://github.com/vrnrn/scope">GitHub</a>
         <button class="theme" type="button" aria-label="Colour theme: follows the system" title="Colour theme">
           <svg class="i-auto" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="6.2" /><path d="M10 3.8a6.2 6.2 0 0 1 0 12.4z" class="fill" /></svg>
@@ -40,82 +39,49 @@
       </nav>
     </header>
 
-    <section class="hero" aria-labelledby="hero-title">
-      <div class="hero-world" id="hero-world" role="application" aria-label="Tessera, a realtime documents platform, drawn in Scope. Click a box to fly into it; scroll or pinch to zoom.">
-        <noscript><p class="noscript">The live diagram needs JavaScript. The <a href="/docs/">documentation</a> describes everything it does.</p></noscript>
-      </div>
-      <div class="hero-copy">
-        <h1 id="hero-title" class="depth">
-          <span class="d0">Write the system once.</span>
-          <span class="d1">Zoom until it explains itself.</span>
-          <span class="d2">From the whole platform to one function, and what that function does.</span>
-        </h1>
-        <div class="hero-actions">
-          <a class="button primary" href="/docs/getting-started.html">Get started</a>
-          <a class="button" href="/docs/">Read the docs</a>
-        </div>
-      </div>
-      <aside class="gauge" aria-label="Depth">
-        <div class="gauge-scale" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-        <div class="gauge-mark" aria-hidden="true"></div>
-        <output class="gauge-read" id="gauge-read" aria-live="off">
-          <span class="gauge-mag">1×</span>
-          <span class="gauge-where">the whole platform</span>
-        </output>
-      </aside>
-      <div class="hero-tools">
-        <button class="chip" type="button" id="dive" hidden>Replay the dive</button>
-        <button class="chip" type="button" id="tour" hidden>Follow one keystroke</button>
-        <span class="hero-hint" id="hero-hint">Click a box to fly into it. Scroll or pinch to zoom.</span>
-      </div>
-    </section>
-
     <main id="main">
-      <section class="band problem" aria-labelledby="problem-title">
-        <h2 id="problem-title">Architecture diagrams fail at exactly the size where you need them.</h2>
-        <dl class="pains">
-          <div>
-            <dt>They tangle.</dt>
-            <dd>Past twenty boxes every new arrow crosses three old ones. People stop reading the picture and start reading the legend.</dd>
+      <section class="dive" id="dive" aria-labelledby="title">
+        <div class="stage">
+          <div class="map" id="map" aria-hidden="true"></div>
+          <div class="intro" id="intro">
+            <h1 id="title">Architecture docs you can zoom into</h1>
+            <div class="intro-side">
+              <p>Scope turns a plain-text file into one diagram that goes all the way down, from the whole system to a single function.</p>
+              <p class="actions">
+                <a class="button primary" href="/docs/getting-started.html">Get started</a>
+                <a class="button" href="/docs/">Read the docs</a>
+              </p>
+            </div>
           </div>
-          <div>
-            <dt>They flatten.</dt>
-            <dd>You pick one level: context, containers or code. Whatever you pick, the question someone asks next lives on another level, in another file.</dd>
-          </div>
-          <div>
-            <dt>They rot.</dt>
-            <dd>Drawings live apart from the code and the doc. Nobody can diff them, review them or regenerate them, so nobody updates them.</dd>
-          </div>
-        </dl>
-      </section>
-
-      <section class="band how" aria-labelledby="how-title">
-        <h2 id="how-title">One tree, infinitely many views</h2>
-        <p class="lede">A world is an outline. Indentation is containment: a service holds modules, a module holds functions, a function holds a note. You never draw a "level 2 diagram". The zoom level decides what is on screen.</p>
-        <div class="principles">
-          <div>
-            <h3>Edges fold</h3>
-            <p>Connect any two boxes at any depth. While an end is too small to see, the edge attaches to its nearest visible ancestor, and parallel edges merge into one with a count.</p>
-          </div>
-          <div>
-            <h3>Detail appears when it can be read</h3>
-            <p>Labels, signatures and notes fade in as they reach a legible size and are not drawn before. Nothing is greeked. Zooming in is how you read deeper.</p>
-          </div>
-          <div>
-            <h3>Every level looks like the first</h3>
-            <p>Each container lays out its own children in its own frame. Zooming into a service feels the same as looking at the platform, forty levels down.</p>
-          </div>
+          <nav class="where" id="where" aria-label="How far down the map you are">
+            <ol>
+              <li data-path="Scope"><button type="button">Scope</button><p>This is Scope’s own source code. Keep scrolling to go in.</p></li>
+              <li data-path="Scope.view"><button type="button">@scope/view</button><p>The package that draws. Its files are just coming into view.</p></li>
+              <li data-path="Scope.view.space_ts"><button type="button">space.ts</button><p>One file. A moment ago all of this was a speck.</p></li>
+              <li data-path="Scope.view.space_ts.Space"><button type="button">Space</button><p>A class, with its methods and the calls they make to each other.</p></li>
+              <li data-path="Scope.view.space_ts.Space.reroot"><button type="button">reroot</button><p>The bottom. This function ran on every frame of your way down here.</p></li>
+            </ol>
+          </nav>
         </div>
       </section>
 
-      <section class="band format" aria-labelledby="format-title">
-        <div class="format-head">
-          <h2 id="format-title">The format is the diagram</h2>
-          <p>Edit the text. The picture follows, keeping its camera. This is the whole syntax for a world: kinds, ids, labels, <code>&gt;</code> notes, arrows and a tour.</p>
+      <section class="part made" aria-labelledby="made-title">
+        <h2 id="made-title">Nobody drew that map</h2>
+        <div class="made-body">
+          <p>One command read the repository and wrote it: {{MAP_FILES}} files and {{MAP_FUNCTIONS}} functions, with their comments, imports and calls. It works on TypeScript, JavaScript, Python, Go and Rust.</p>
+          <pre class="cmd"><code>npx @vrnrn/scope gen . -o map.scope</code></pre>
+          <p>Run it again after the code changes. The map updates and anything you wrote around it stays. <a href="/docs/cli.html#scope-gen">More about scope gen</a></p>
+        </div>
+      </section>
+
+      <section class="part write" aria-labelledby="write-title">
+        <div class="part-head">
+          <h2 id="write-title">Or write one by hand. It’s an outline.</h2>
+          <p>Indent something to put it inside. Use an arrow to connect two things, at any depth. Change the text here and the diagram follows.</p>
         </div>
         <div class="split">
           <div class="source">
-            <div class="pane-bar"><span>payments.scope</span><button class="chip small" type="button" id="reset-source">Reset</button></div>
+            <div class="pane-bar"><span>payments.scope</span><button class="text-button" type="button" id="reset-source">Reset</button></div>
             <label class="visually-hidden" for="source">Scope source</label>
             <textarea id="source" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off">::: Payments {id: pay}
 actor shopper "Shopper"
@@ -141,12 +107,6 @@ shopper -> gateway "HTTPS"
 gateway.charge.create => ledger "debit + credit"
 charge.create ~> events "charge.created"
 charge.create -> card "authorize"
-
-tour pay "Follow one payment"
-  shopper -> gateway        A shopper pays.
-  auth.verifyToken          The token is checked without a network call.
-  charge.create -> card     The card network authorizes the amount.
-  charge.create => ledger   Both sides of the entry are written at once.
 :::</textarea>
             <p class="problems" id="problems" role="status" aria-live="polite"></p>
           </div>
@@ -154,91 +114,35 @@ tour pay "Follow one payment"
         </div>
       </section>
 
-      <section class="band features" aria-labelledby="features-title">
-        <h2 id="features-title">A complete documentation format</h2>
-        <p class="lede">Scope reads like Markdown, ships as a single page that opens offline, and comes with the tools a team needs to keep it current.</p>
-        <div class="feature-groups">
-          <section>
-            <h3>Write</h3>
-            <ul>
-              <li><strong>Prose you already know.</strong> Headings, lists, task lists, tables with alignment and sorting, footnotes, callouts, highlighted code with captions. <a href="/docs/writing.html">Writing documents</a></li>
-              <li><strong>Embedded views.</strong> <code>![[pay/gateway.auth]]</code> puts a live window on one part of a world next to the paragraph about it. One world, many figures. <a href="/docs/writing.html#embedded-views">How</a></li>
-              <li><strong>Statuses.</strong> Mark boxes <code>planned</code>, <code>new</code>, <code>changed</code> or <code>deprecated</code>; the legend explains them. <a href="/docs/worlds.html#statuses">Statuses</a></li>
-            </ul>
-          </section>
-          <section>
-            <h3>Read</h3>
-            <ul>
-              <li><strong>Inspector.</strong> Click a box for its detail and every connection in and out, each one a link. <a href="/docs/viewer.html">The viewer</a></li>
-              <li><strong>Tours with flow.</strong> Steps can be edges: the camera frames both ends and the request travels along the line. <a href="/docs/worlds.html#tours">Tours</a></li>
-              <li><strong>Deep links, search, export.</strong> <code>#pay/gateway.auth</code> opens the page and flies there. Find any node with <kbd>/</kbd>. Save the view as PNG, or print it.</li>
-            </ul>
-          </section>
-          <section>
-            <h3>Publish</h3>
-            <ul>
-              <li><strong>One file or a whole site.</strong> <code>scope build</code> writes a self-contained HTML page, or turns a folder into a site with navigation and search across every page and every node. These docs are built that way. <a href="/docs/cli.html">CLI</a></li>
-              <li><strong>Review like code.</strong> Plain text diffs cleanly. <code>scope check</code> fails CI on broken references, with file and line.</li>
-              <li><strong>Live preview.</strong> <code>scope serve</code> reloads on save and keeps every camera where it was.</li>
-            </ul>
-          </section>
-          <section>
-            <h3>Map code</h3>
-            <ul>
-              <li><strong>Generate from a repository.</strong> <code>scope gen</code> reads TypeScript, JavaScript, Python, Go and Rust into packages, files, classes and functions, with import and call edges. Re-running keeps your prose. <a href="/docs/cli.html#scope-gen">scope gen</a></li>
-              <li><strong>VS Code.</strong> Highlighting, diagnostics, outline, completion, a live preview that follows your cursor, and click-to-source. <a href="/docs/vscode.html">Extension</a></li>
-            </ul>
-          </section>
-          <section>
-            <h3>Integrate</h3>
-            <ul>
-              <li><strong>A small library.</strong> <code>Scope.render(el, source)</code> or <code>&lt;scope-view src="…"&gt;</code>. No dependencies, {{GZIP_KB}} KB gzipped, works under a strict Content Security Policy like this page's. <a href="/docs/embedding.html">Embedding</a></li>
-              <li><strong>An agent skill.</strong> Teaches coding agents to write, check and maintain <code>.scope</code> documents next to the code they change. <a href="/docs/agents.html">Agent skill</a></li>
-            </ul>
-          </section>
+      <section class="part read" aria-labelledby="read-title">
+        <div class="part-head">
+          <h2 id="read-title">The writing knows its way around</h2>
+          <p>A Scope file is a whole document. Click a name in the text and the diagram goes there.</p>
         </div>
+        <div class="page" id="page"></div>
       </section>
 
-      <section class="band numbers" aria-labelledby="numbers-title">
-        <h2 id="numbers-title">Precise at any depth, fast at any size</h2>
-        <p class="lede">Nothing has global coordinates. The camera anchors to a node and re-roots as you move, so the numbers stay well-conditioned forty levels down and a flight lands exactly. <a href="/docs/architecture.html">How it works</a></p>
-        <dl class="spec">
-          <div><dt>Deepest tested</dt><dd>41 levels, a scale of 8.5 × 10<sup>−16</sup></dd></div>
-          <div><dt>13,333 nodes and 3,852 edges</dt><dd>parsed in ~55 ms, laid out in ~126 ms</dd></div>
-          <div><dt>Frame time at any zoom</dt><dd>~1.1 ms on average, ~2 ms at worst</dd></div>
-          <div><dt>The whole viewer</dt><dd>{{MIN_KB}} KB minified, {{GZIP_KB}} KB gzipped, no dependencies</dd></div>
+      <section class="part use" aria-labelledby="use-title">
+        <h2 id="use-title">Five commands</h2>
+        <dl class="commands">
+          <div><dt><code>scope init</code></dt><dd>Writes a starter file that teaches the format.</dd></div>
+          <div><dt><code>scope serve</code></dt><dd>Opens it in the browser and reloads on every save.</dd></div>
+          <div><dt><code>scope gen</code></dt><dd>Maps a repository you already have.</dd></div>
+          <div><dt><code>scope check</code></dt><dd>Finds broken references, with line numbers. Fails CI if there are any.</dd></div>
+          <div><dt><code>scope build</code></dt><dd>Makes one HTML file that opens offline, or a searchable site from a folder.</dd></div>
         </dl>
-      </section>
-
-      <section class="band start" aria-labelledby="start-title">
-        <h2 id="start-title">Start in a minute</h2>
-        <ol class="steps">
-          <li>
-            <p>Write a starter document that shows every feature once. You need Node 22 or newer; nothing else.</p>
-            <pre class="cmd"><code>npx @vrnrn/scope init</code></pre>
-          </li>
-          <li>
-            <p>Open it with live reload. Every save updates the page, and each diagram keeps its camera.</p>
-            <pre class="cmd"><code>npx @vrnrn/scope serve architecture.scope</code></pre>
-          </li>
-          <li>
-            <p>Map a repository you already have, check the folder in CI, and build it into a site with search.</p>
-            <pre class="cmd"><code>npx @vrnrn/scope gen . -o docs/map.scope
-npx @vrnrn/scope check docs
-npx @vrnrn/scope build docs -o site</code></pre>
-          </li>
-        </ol>
-        <p class="next"><a class="button primary" href="/docs/getting-started.html">Read Getting started</a></p>
+        <pre class="cmd big"><code>npx @vrnrn/scope init</code></pre>
+        <p class="also">You need Node 22 or newer. There’s also a <a href="/docs/vscode.html">VS Code extension</a>, a <a href="/docs/agents.html">skill for coding agents</a>, and a <a href="/docs/embedding.html">viewer you can put in your own pages</a>. The viewer is {{GZIP_KB}} KB gzipped and has no dependencies.</p>
       </section>
     </main>
 
     <footer class="foot">
-      <p><a class="mark small" href="/"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="5.2" /><circle class="dot" cx="12" cy="12" r="1.8" /></svg><span>Scope</span></a> is open source under the MIT license.</p>
+      <p>Scope is open source under the MIT license.</p>
       <nav aria-label="Footer">
-        <a href="/docs/">Documentation</a>
-        <a href="https://github.com/vrnrn/scope">Source on GitHub</a>
-        <a href="https://github.com/vrnrn/scope/issues">Report an issue</a>
-        <a href="/worlds/hero.scope">This page's world, as text</a>
+        <a href="/docs/">Docs</a>
+        <a href="https://github.com/vrnrn/scope">GitHub</a>
+        <a href="https://github.com/vrnrn/scope/issues">Report a problem</a>
+        <a href="/worlds/scope.scope">The map on this page, as text</a>
       </nav>
     </footer>
   </body>

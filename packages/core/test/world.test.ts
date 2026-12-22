@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parse } from '../src/index.ts';
+import { approxMeasure, layoutWorld, METRICS as M, parse } from '../src/index.ts';
 
 const src = `::: W
 service api
@@ -39,4 +39,16 @@ test('status, src and link attributes survive on nodes', () => {
   const worker = w.nodes.find((n) => n.id === 'worker')!;
   assert.equal(worker.attrs.status, 'planned');
   assert.equal(worker.attrs.link, 'https://example.com/worker');
+});
+
+test('a signature never runs past its box: the box widens, then the line is cut', () => {
+  const long = Array.from({ length: 12 }, (_, i) => `argument${i}: string`).join(', ');
+  const w = parse(`::: W\nfn short(a: string): void\nfn medium(space: Space, f: number, n: number): number\nfn long(${long}): void\n:::`).worlds[0];
+  const layout = layoutWorld(w);
+  for (const n of w.nodes.slice(1)) {
+    const L = layout.nodes[n.idx];
+    assert.ok(approxMeasure(L.sig!, M.sig, false, true) <= L.w - 2 * M.pad + 1e-6, `${n.label}: ${L.sig}`);
+  }
+  assert.equal(layout.nodes[2].sig, w.nodes[2].signature);
+  assert.match(layout.nodes[3].sig!, /…$/);
 });

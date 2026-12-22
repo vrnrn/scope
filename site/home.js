@@ -1,5 +1,5 @@
-// The landing page: the hero world with its depth gauge and gentle dive, the live format editor, the theme switch
-// and copy buttons. Uses only the public library API (window.Scope), the same build the docs use.
+// The landing page: a dive through Scope's own source driven by scrolling, the live editor, a rendered document,
+// the theme switch and copy buttons. Uses only the public library API (window.Scope), the same build the docs use.
 (() => {
   const root = document.documentElement;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -14,6 +14,11 @@
     if (themeButton) {
       themeButton.dataset.mode = mode;
       themeButton.setAttribute('aria-label', `Colour theme: ${label[mode]}`);
+    }
+    const page = document.getElementById('page');
+    if (page) {
+      if (mode === 'auto') delete page.dataset.theme;
+      else page.dataset.theme = mode;
     }
     for (const v of viewers) v.setTheme('auto');
   };
@@ -43,7 +48,7 @@
   for (const pre of document.querySelectorAll('pre.cmd')) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'chip small copy';
+    button.className = 'text-button copy';
     button.textContent = 'Copy';
     button.addEventListener('click', async () => {
       try {
@@ -59,140 +64,155 @@
 
   if (!window.Scope) return;
   Scope.injectStyles(document);
+  // Map colours: land in greens, built-up areas in yellow and orange, water in blue.
+  Object.assign(Scope.HUES, {
+    indigo: '#8fb87a', // system
+    blue: '#6fae93', // service
+    teal: '#6fae93', // module
+    cyan: '#8fb87a', // ui
+    slate: '#dcb23c', // file, box
+    amber: '#e2843f', // class
+    violet: '#e2843f', // agent
+    neutral: '#7d97a6', // fn
+    gray: '#93a5b0', // external
+    green: '#4d9ed2', // store
+    orange: '#dcb23c', // queue
+    pink: '#e2664f', // actor
+  });
 
-  // ------------------------------------------------------------ hero
+  // ------------------------------------------------------------ the dive: scroll position is the camera
 
-  const heroEl = document.getElementById('hero-world');
-  const gauge = document.querySelector('.gauge');
-  const mag = document.querySelector('.gauge-mag');
-  const where = document.querySelector('.gauge-where');
-  const mark = document.querySelector('.gauge-mark');
-  const diveButton = document.getElementById('dive');
-  const tourButton = document.getElementById('tour');
-  const hint = document.getElementById('hero-hint');
+  const dive = document.getElementById('dive');
+  const mapEl = document.getElementById('map');
+  const intro = document.getElementById('intro');
+  const where = document.getElementById('where');
+  const stops = [...where.querySelectorAll('li')];
 
-  // The dive: deeper into the sync service, back out, then into the gateway. Paths are in hero.scope.
-  const DIVE = [
-    ['cloud.collab', 1800],
-    ['cloud.collab.sync', 1800],
-    ['cloud.collab.sync.merge', 2000],
-    ['cloud.collab.sync.merge.integrate', 3800],
-    ['', 1600],
-    ['cloud.edge.gateway.auth', 2000],
-    ['cloud.edge.gateway.auth.verifySession', 3800],
-    ['', 3000],
-  ];
-
-  fetch('/worlds/hero.scope')
-    .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`hero.scope: ${r.status}`))))
-    .then((source) => {
-      const world = Scope.parse(source).worlds[0];
-      const viewer = new Scope.WorldViewer(heroEl, world, { theme: 'auto', wheel: 'gentle' });
-      viewers.push(viewer);
-      heroEl.appendChild(gauge);
-      startGauge(viewer);
-      startDive(viewer);
-      tourButton.hidden = false;
-      tourButton.addEventListener('click', () => {
-        stopDive();
-        viewer.startTour(0);
-        heroEl.focus({ preventScroll: true });
-      });
-      root.dataset.ready = '';
-    })
+  fetch('/worlds/scope.scope')
+    .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`scope.scope: ${r.status}`))))
+    .then((source) => startDive(Scope.parse(source).worlds[0]))
     .catch((error) => {
-      heroEl.textContent = 'The live diagram could not load. ';
+      root.dataset.nomap = '';
       console.error(error);
     });
 
-  function startGauge(viewer) {
-    const { world } = viewer;
-    // Product of interior scales from the root down to a node: how much smaller it is drawn.
-    const scaleOf = (n) => {
-      let k = 1;
-      for (; n > 0; n = world.nodes[n].parent) k *= viewer.layout.nodes[n].s;
-      return k;
+  function startDive(world) {
+    const viewer = new Scope.WorldViewer(mapEl, world, { theme: 'auto', wheel: 'gentle', controls: false });
+    viewers.push(viewer);
+    mapEl.tabIndex = -1;
+    const nodes = stops.map((li) => world.nodes.findIndex((n) => n.path === li.dataset.path));
+    const { space } = viewer;
+
+    /** A camera, in the frame of node n's parent, that fits n into a rectangle of the viewport. */
+    const frame = (n, rect, cover = false) => {
+      const box = space.layout.nodes[n];
+      const kx = rect.w / box.w;
+      const z = cover ? kx : Math.min(kx, rect.h / box.h, box.container ? Infinity : 3.4);
+      const top = cover ? rect.y : rect.y + (rect.h - box.h * z) / 2;
+      const left = rect.x + (rect.w - box.w * z) / 2;
+      return {
+        anchor: world.nodes[n].parent,
+        cx: box.x + (space.vw / 2 - left) / z,
+        cy: box.y + (space.vh / 2 - top) / z,
+        z,
+      };
     };
-    const deepest = Math.min(...world.nodes.map((_, i) => scaleOf(i)));
-    const maxLog = Math.log(1 / deepest) + Math.log(40);
-    let last = '';
-    let visible = true;
-    new IntersectionObserver(([e]) => {
-      visible = e.isIntersecting;
-      if (visible) requestAnimationFrame(frame);
-    }).observe(heroEl);
 
-    function frame() {
-      if (!visible) return;
-      const cam = viewer.cam;
-      const base = viewer.space.fitCamera(0).z;
-      // cam.z is pixels per unit of the anchor's frame; one root unit holds 1/scale of those.
-      const m = cam.z / scaleOf(cam.anchor) / base;
-      const path = world.nodes[cam.anchor]?.path ?? '';
-      const text = m < 10 ? `${m.toFixed(1)}×` : `${Math.round(m).toLocaleString('en')}×`;
-      const key = `${text}|${path}`;
-      if (key !== last) {
-        last = key;
-        mag.textContent = text;
-        const depth = path ? path.split('.').length : 0;
-        where.textContent = depth === 0 ? 'the whole platform' : depth === 1 ? 'one level down' : `${depth} levels down`;
-        const f = Math.max(0, Math.min(1, Math.log(Math.max(m, 1)) / maxLog));
-        mark.style.setProperty('--at', `${(f * (gauge.clientHeight - 144)).toFixed(1)}px`);
+    let cams = [];
+    const measure = () => {
+      const { vw, vh } = space;
+      const bar = 72;
+      const panel = where.getBoundingClientRect();
+      const wide = vw > 860;
+      const gap = wide ? 40 : 16;
+      const rect = wide
+        ? { x: panel.width + gap * 2, y: bar + 16, w: vw - panel.width - gap * 3, h: vh - bar - 16 - gap }
+        : { x: gap, y: bar, w: vw - gap * 2, h: vh - bar - panel.height - gap * 2 };
+      const below = intro.offsetTop + intro.offsetHeight + (wide ? 44 : 28);
+      // Before any scrolling the map lies under the headline and runs off the bottom of the screen.
+      const first = frame(nodes[0], { x: gap, y: below, w: vw - gap * 2, h: vh }, true);
+      cams = [first, ...nodes.map((n) => frame(n, rect))];
+    };
+
+    // Between two stops the camera zooms about the one point that is still in both views, so nothing swings.
+    const between = (a, b, t) => {
+      const top = space.lca(a.anchor, b.anchor);
+      const p = space.liftCamera(a, top);
+      const q = space.liftCamera(b, top);
+      const wp = 1 / p.z;
+      const wq = 1 / q.z;
+      const w = wp * (wq / wp) ** t;
+      const k = Math.abs(wq - wp) < 1e-9 * wp ? t : (w - wp) / (wq - wp);
+      return { anchor: top, cx: p.cx + (q.cx - p.cx) * k, cy: p.cy + (q.cy - p.cy) * k, z: 1 / w };
+    };
+
+    // The part of each scroll step in which the camera moves. The rest holds still, so there is time to read.
+    const HOLD = 0.34;
+    const ease = (t) => t * t * (3 - 2 * t);
+    let current = -2;
+    const place = () => {
+      const travel = dive.offsetHeight - innerHeight;
+      const at = Math.max(0, Math.min(1, -dive.getBoundingClientRect().top / travel)) * (cams.length - 0.5);
+      let i = Math.min(cams.length - 1, Math.floor(at));
+      let t = i === cams.length - 1 ? 0 : ease(Math.min(1, (at - i) / (1 - HOLD)));
+      if (reduced.matches) {
+        i = Math.min(cams.length - 1, i + (t > 0.5 ? 1 : 0));
+        t = 0;
       }
-      requestAnimationFrame(frame);
-    }
+      viewer.cam = space.reroot(t ? between(cams[i], cams[i + 1], t) : { ...cams[i] });
+      viewer.invalidate();
+      const gone = i > 0 ? 1 : Math.min(1, t * 2.2);
+      intro.style.opacity = String(1 - gone);
+      intro.style.visibility = gone === 1 ? 'hidden' : 'visible';
+      const stop = i + (t > 0.55 ? 1 : 0) - 1;
+      if (stop !== current) {
+        current = stop;
+        where.classList.toggle('on', stop >= 0);
+        stops.forEach((li, k) => {
+          li.classList.toggle('seen', k <= stop);
+          li.classList.toggle('here', k === stop);
+          li.querySelector('button').toggleAttribute('aria-current', k === stop);
+        });
+      }
+    };
+
+    stops.forEach((li, k) =>
+      li.querySelector('button').addEventListener('click', () => {
+        const travel = dive.offsetHeight - innerHeight;
+        const y = dive.offsetTop + (travel * (k + 0.85)) / (cams.length - 0.5);
+        scrollTo({ top: y, behavior: reduced.matches ? 'auto' : 'smooth' });
+      }),
+    );
+
+    const again = () => {
+      measure();
+      place();
+    };
+    addEventListener('scroll', place, { passive: true });
+    // The viewer sizes itself first; two frames later its viewport is right.
+    new ResizeObserver(() => requestAnimationFrame(() => requestAnimationFrame(again))).observe(mapEl);
+    reduced.addEventListener('change', place);
+    root.dataset.ready = ''; // gives the dive its full height, which the camera is read from
+    again();
   }
 
-  let diveTimer = 0;
-  let diving = false;
-  function stopDive() {
-    if (!diving) return;
-    diving = false;
-    clearTimeout(diveTimer);
-    diveButton.textContent = 'Replay the dive';
-  }
+  // ------------------------------------------------------------ a document, as a reader sees it
 
-  function startDive(viewer) {
-    const byPath = (p) => (p ? viewer.world.nodes.findIndex((n) => n.path === p) : viewer.homeNode());
-    let step = 0;
-    let onScreen = true;
-    const next = () => {
-      if (!diving) return;
-      if (!onScreen || document.hidden) {
-        diveTimer = setTimeout(next, 600);
-        return;
-      }
-      const [path, dwell] = DIVE[step % DIVE.length];
-      step++;
-      const idx = byPath(path);
-      if (idx < 0) return stopDive();
-      viewer.flyTo(idx, () => {
-        if (diving) diveTimer = setTimeout(next, dwell);
+  const page = document.getElementById('page');
+  new IntersectionObserver((entries, io) => {
+    if (!entries.some((e) => e.isIntersecting)) return;
+    io.disconnect();
+    fetch('/worlds/keystroke.scope')
+      .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`keystroke.scope: ${r.status}`))))
+      .then((text) => {
+        const doc = Scope.render(page, text, { theme: 'auto', deepLinks: false, linkFor: null });
+        viewers.push({ setTheme: () => doc.refreshTheme() });
+      })
+      .catch((error) => {
+        page.textContent = 'The example document could not load. Reload the page to try again.';
+        console.error(error);
       });
-    };
-    const begin = () => {
-      stopDive();
-      diving = true;
-      step = 0;
-      diveButton.textContent = 'Stop the dive';
-      diveTimer = setTimeout(next, 900);
-    };
-    new IntersectionObserver(([e]) => (onScreen = e.intersectionRatio > 0.35), { threshold: [0, 0.35, 1] }).observe(heroEl);
-    // Any input from the reader takes over the camera for good.
-    const takeOver = () => {
-      stopDive();
-      hint?.classList.add('gone');
-    };
-    for (const type of ['pointerdown', 'wheel', 'keydown', 'touchstart']) heroEl.addEventListener(type, takeOver, { passive: true });
-    diveButton.hidden = false;
-    diveButton.addEventListener('click', () => {
-      if (diving) return stopDive();
-      viewer.endTour();
-      begin();
-    });
-    if (!reduced.matches) begin();
-    else diveButton.textContent = 'Play the dive';
-  }
+  }, { rootMargin: '600px 0px' }).observe(page);
 
   // ------------------------------------------------------------ the format, live
 
@@ -212,7 +232,7 @@
     problems.classList.toggle('bad', list.length > 0);
     problems.textContent = list.length
       ? list.slice(0, 3).map((d) => `line ${d.line}: ${d.message}`).join('\n')
-      : 'No problems. Click a box, or press t in the preview for the tour.';
+      : 'No problems.';
   };
 
   const refresh = () => {

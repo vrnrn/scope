@@ -1,32 +1,35 @@
 /* Brand layer for the docs that `scope build` writes: the landing page's palette and type on the CLI's own layout. */
 html .scope-site {
-  --scope-bg: #e9edf5; --scope-paper: #f6f7fb; --scope-fg: #121a2e; --scope-muted: #535e78; --scope-line: rgba(30, 45, 80, 0.13);
-  --scope-accent: #5a3fd0; --scope-code: rgba(30, 45, 80, 0.055);
-  --brand-green: #0d7f61; --brand-serif: "Iowan Old Style", "Charter", "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
+  --scope-bg: #eff6fa; --scope-paper: #ffffff; --scope-fg: #0d2230; --scope-muted: #4a6170; --scope-line: #d3dfe6;
+  --scope-accent: #0f5f8c; --scope-code: #eff6fa; --scope-edge: #6d8796;
+  --brand-deep: #0f5f8c; --brand-water: #c3e0f0; --brand-pin: #d8351f;
+  --scope-font: system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, sans-serif;
 }
-html { background: #f6f7fb; }
+html { background: #ffffff; }
 @media (prefers-color-scheme: dark) {
-  html:not([data-theme=light]) { background: #0f1626; }
+  html:not([data-theme=light]) { background: #081722; }
   html:not([data-theme=light]) .scope-site {
-    --scope-bg: #0b111e; --scope-paper: #0f1626; --scope-fg: #e6e9f2; --scope-muted: #8f9ab3; --scope-line: rgba(160, 175, 210, 0.15);
-    --scope-accent: #a48bff; --scope-code: rgba(160, 175, 210, 0.08); --brand-green: #6fe3bd;
+    --scope-bg: #0c2a3d; --scope-paper: #081722; --scope-fg: #e9f2f7; --scope-muted: #9db4c1; --scope-line: #1d3a4b;
+    --scope-accent: #7cc3e8; --scope-code: #0d2231; --scope-edge: #7f9dad; --brand-deep: #7cc3e8; --brand-water: #0c2a3d; --brand-pin: #ff6a52;
   }
 }
-html[data-theme=dark] { background: #0f1626; }
+html[data-theme=dark] { background: #081722; }
 html[data-theme=dark] .scope-site {
-  --scope-bg: #0b111e; --scope-paper: #0f1626; --scope-fg: #e6e9f2; --scope-muted: #8f9ab3; --scope-line: rgba(160, 175, 210, 0.15);
-  --scope-accent: #a48bff; --scope-code: rgba(160, 175, 210, 0.08); --brand-green: #6fe3bd;
+    --scope-bg: #0c2a3d; --scope-paper: #081722; --scope-fg: #e9f2f7; --scope-muted: #9db4c1; --scope-line: #1d3a4b;
+    --scope-accent: #7cc3e8; --scope-code: #0d2231; --scope-edge: #7f9dad; --brand-deep: #7cc3e8; --brand-water: #0c2a3d; --brand-pin: #ff6a52;
 }
+html .scope-site .scope-doc { --scope-accent: var(--brand-deep); }
+.scope-site .scope-viewer { --scope-bg: var(--brand-water); }
 
-.brand-home { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 14px; color: var(--scope-fg); text-decoration: none;
-  font: 600 18px/1 var(--brand-serif); letter-spacing: -0.01em; }
-.brand-home svg circle:nth-child(1) { stroke: var(--scope-accent); }
-.brand-home svg circle:nth-child(2) { stroke: var(--brand-green); }
-.brand-home:hover { color: var(--scope-accent); }
+.brand-home { display: inline-flex; align-items: center; gap: 9px; margin-bottom: 14px; color: var(--scope-fg); text-decoration: none; font-size: 19px; font-weight: 650; line-height: 1; letter-spacing: -0.02em; }
+.brand-home .m0 { fill: var(--brand-deep); }
+.brand-home .m1 { fill: var(--brand-water); }
+.brand-home .m2 { fill: var(--brand-pin); }
 .site-head { display: flex; flex-direction: column; align-items: flex-start; }
 .site-head .site-title { font-size: 13px; font-weight: 500; color: var(--scope-muted); }
-.site-bar .brand-home { margin: 0; font-size: 16px; }
+.site-bar .brand-home { margin: 0; font-size: 17px; }
 .site-bar .site-title { display: none; }
 .brand-gh { color: var(--scope-muted); text-decoration: none; }
 .brand-gh:hover { color: var(--scope-fg); }
-.scope-site h1, .scope-site h2, .scope-site h3 { font-family: var(--brand-serif); letter-spacing: -0.015em; }
+.scope-site h1 { letter-spacing: -0.035em; }
+.scope-site h2, .scope-site h3 { letter-spacing: -0.02em; }

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Notes and labels stay inside their boxes in fonts with optical sizes. Apple's system font is
+  wider per unit when it is small, and boxes were sized for its large cut.
+- A long signature widens its box, then ends in an ellipsis. It used to run past the edge.
+- `--scope-tint` makes boxes take more of their kind's colour.
+- A new website, which dives through a map of Scope's own source.
+
 ## 0.2.1
 
 - Edges hold still while you pan. Routes no longer trade sides around a box with free lanes on

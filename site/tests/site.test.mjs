@@ -30,7 +30,7 @@ test('every page builds, and the sitemap lists each of them', () => {
   const sitemap = readFileSync(join(out, 'sitemap.xml'), 'utf8');
   const listed = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, u]) => u.slice(ORIGIN.length));
   assert.deepEqual([...listed].sort(), [...pages].sort());
-  for (const name of ['index.html', '404.html', '_headers', 'robots.txt', 'favicon.svg', 'lib/scope.js', 'worlds/hero.scope', 'docs/index.html']) {
+  for (const name of ['index.html', '404.html', '_headers', 'robots.txt', 'favicon.svg', 'lib/scope.js', 'worlds/keystroke.scope', 'worlds/scope.scope', 'docs/index.html']) {
     assert.ok(existsSync(join(out, name)), `${name} is missing`);
   }
 });
@@ -147,13 +147,30 @@ test('every link written in the documentation resolves, including #headings and 
 
 // ---------------------------------------------------------------- the landing page's claims
 
-test('the hero dive only visits nodes that exist in the hero world', () => {
-  const world = parse(readFileSync(join(root, 'site/worlds/hero.scope'), 'utf8')).worlds[0];
+test('the dive only visits nodes that exist in the map of this repository, each inside the last', () => {
+  const world = parse(readFileSync(join(out, 'worlds/scope.scope'), 'utf8')).worlds[0];
   assert.deepEqual(world.diagnostics.filter((d) => d.severity === 'error'), []);
-  const dive = [...readFileSync(join(root, 'site/home.js'), 'utf8').matchAll(/\['([\w.]*)', \d+\]/g)].map(([, p]) => p).filter(Boolean);
-  assert.ok(dive.length >= 4);
-  for (const path of dive) assert.ok(world.nodes.some((n) => n.path === path), `the dive visits ${path}, which is not in hero.scope`);
-  assert.ok(world.tours.length > 0, 'the hero has no tour for its tour button');
+  const stops = [...readFileSync(join(out, 'index.html'), 'utf8').matchAll(/data-path="([^"]+)"/g)].map(([, p]) => p);
+  assert.ok(stops.length >= 4);
+  stops.forEach((path, i) => {
+    assert.ok(world.nodes.some((n) => n.path === path), `the dive visits ${path}, which is not in the map`);
+    if (i) assert.ok(path.startsWith(`${stops[i - 1]}.`), `${path} is not inside ${stops[i - 1]}`);
+  });
+});
+
+test('the published map holds no path from the machine that built it', () => {
+  const text = readFileSync(join(out, 'worlds/scope.scope'), 'utf8');
+  assert.ok(!text.includes(root), 'the repository path is in the map');
+  assert.doesNotMatch(text, /\/(Users|home)\//);
+});
+
+test('the example document parses, and its links into the diagram resolve', () => {
+  const text = readFileSync(join(root, 'site/worlds/keystroke.scope'), 'utf8');
+  const doc = parse(text);
+  assert.deepEqual([...doc.diagnostics, ...doc.worlds.flatMap((w) => w.diagnostics)].filter((d) => d.severity === 'error'), []);
+  const refs = [...text.matchAll(/\[\[([\w.]+)\|/g)].map(([, r]) => r);
+  assert.ok(refs.length >= 4);
+  for (const ref of refs) assert.ok(doc.worlds[0].nodes.some((n) => n.path === ref), `${ref} is not in the diagram`);
 });
 
 test('the size the landing page states is the size of the library it ships', async () => {

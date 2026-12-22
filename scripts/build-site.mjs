@@ -3,6 +3,7 @@
 //   site/            hand-written landing page, 404, headers, favicon → copied as is
 //   site/docs/*.scope the documentation, written in Scope → `scope build` → site-dist/docs/
 //   dist/scope.iife.js the viewer → site-dist/lib/scope.js
+//   this repository    → `scope gen` → site-dist/worlds/scope.scope, the map the landing page dives into
 //
 // The CLI's site builder writes pages with inline <script> and <style>. The site's Content Security Policy allows
 // no inline code, so every inline block is moved into a content-addressed file under docs/_/ and linked instead.
@@ -88,19 +89,29 @@ function externalize(html, page, docsDir) {
   ].join('\n');
   html = html.replace('</head>', `${head}\n</head>`);
   // A way back to the landing page, above the docs navigation and in the narrow-screen bar.
-  const brand = `<a class="brand-home" href="/" aria-label="Scope home">${LENS}<span>Scope</span></a>`;
+  const brand = `<a class="brand-home" href="/" aria-label="Scope home">${MARK}<span>Scope</span></a>`;
   html = html.replace('<div class="site-head">', `<div class="site-head">${brand}`);
   html = html.replace(/(<header class="site-bar">[\s\S]*?<\/button>)/, `$1${brand}`);
   html = html.replace('<span>Built with Scope</span>', '<a class="brand-gh" href="https://github.com/vrnrn/scope">GitHub</a>');
   return html;
 }
 
-const LENS =
-  '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="5.2" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".7"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/></svg>';
+const MARK =
+  '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect class="m0" width="24" height="24" rx="5"/><rect class="m1" x="4" y="8" width="12" height="12" rx="3"/><rect class="m2" x="7" y="14" width="3.6" height="3.6" rx="1.1"/></svg>';
 
 function sitemap(pages) {
   const urls = pages.map((p) => `  <url><loc>${ORIGIN}${p}</loc></url>`).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
+}
+
+/** The map of Scope itself, drawn from its own source at build time, and the counts the page quotes. */
+function buildMap() {
+  const file = join(out, 'worlds/scope.scope');
+  mkdirSync(dirname(file), { recursive: true });
+  const log = execFileSync(process.execPath, [cli, 'gen', root, '--name', 'Scope', '--no-src', '-o', file], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const m = /(\d+) files, (\d+) packages, (\d+) nodes \((\d+) functions\)/.exec(log);
+  if (!m) throw new Error(`scope gen printed something unexpected: ${log}`);
+  return { '{{MAP_FILES}}': m[1], '{{MAP_PACKAGES}}': m[2], '{{MAP_NODES}}': m[3], '{{MAP_FUNCTIONS}}': m[4] };
 }
 
 export function buildSite({ quiet = false } = {}) {
@@ -124,6 +135,7 @@ export function buildSite({ quiet = false } = {}) {
   for (const name of readdirSync(site)) {
     if (!skipped.has(name)) cpSync(join(site, name), join(out, name), { recursive: true });
   }
+  Object.assign(facts, buildMap());
   for (const name of ['index.html', '404.html', '_headers']) writeFileSync(join(out, name), fill(readFileSync(join(site, name), 'utf8')));
   mkdirSync(join(out, 'lib'), { recursive: true });
   cpSync(library, join(out, 'lib/scope.js'));

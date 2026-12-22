@@ -38,3 +38,16 @@ export function wrap(text: string, maxW: number, size: number, measure: Measurer
   }
   return out;
 }
+
+/** One line of monospace `text` cut to `maxW`, ending in … when something was left out. */
+export function fitLine(text: string, maxW: number, size: number, measure: Measurer): string {
+  if (measure(text, size, false, true) <= maxW) return text;
+  let lo = 0;
+  let hi = text.length;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (measure(`${text.slice(0, mid)}…`, size, false, true) <= maxW) lo = mid;
+    else hi = mid - 1;
+  }
+  return `${text.slice(0, lo).trimEnd()}…`;
+}

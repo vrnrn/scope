@@ -1,9 +1,20 @@
 ---
-title: Tessera — realtime documents
-description: The showcase world on scope.vrnrn.com. Zoom into any box.
+title: What happens to a keystroke
+description: How a letter typed in a shared document reaches everyone else.
+author: Example document
+toc: false
 ---
 
-::: Tessera {id: tessera}
+Typing never waits for the network. The [[app.replica|local replica]] applies each
+letter first and queues it for the server.
+
+From there it goes through the [[cloud.edge.gateway|gateway]], which checks who you are
+without a network call, and into the [[cloud.collab.sync|sync service]]. One actor owns
+each open document, so its operations always have a single order. The
+[[cloud.collab.sync.merge|merge engine]] then finds the letter's place between its
+neighbours, even if someone else is typing on the same line.
+
+::: Tessera {id: tessera, height: 62}
 actor writer "Writer"
   > Someone typing in a shared document, on the web or the desktop app.
 ui app "Editor app"
@@ -101,3 +112,6 @@ tour keystroke "Follow one keystroke"
   sync.session.receive -> data.ops    The batch is appended to the op log, the source of truth.
   data.events -> search               The change feed updates search and sends mention emails, off the hot path.
 :::
+
+> Note: A letter counts as saved once it is in the [[cloud.data.ops|op log]]. Search and
+> mentions read from the change feed later, so they can't slow anyone down.
