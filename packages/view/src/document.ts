@@ -723,9 +723,10 @@ export class ScopeDocumentView {
 
   /**
    * Scroll to a world and fly its camera to a node. `focus: false` leaves keyboard focus
-   * where it is (e.g. in an editor driving the preview). Returns false if nothing matched.
+   * where it is (e.g. in an editor driving the preview); `inspect: false` highlights the node
+   * without opening its details. Returns false if nothing matched.
    */
-  followRef(worldId: string | null, path: string, opts: { focus?: boolean } = {}): boolean {
+  followRef(worldId: string | null, path: string, opts: { focus?: boolean; inspect?: boolean } = {}): boolean {
     const w = this.doc.worlds.find((x) => x.id === worldId) ?? this.doc.worlds[0];
     if (!w) return false;
     const v = this.viewerFor(w.id);
@@ -735,7 +736,7 @@ export class ScopeDocumentView {
     const fig = v.el.parentElement!;
     const r = fig.getBoundingClientRect();
     if (r.bottom < 80 || r.top > innerHeight - 80) fig.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    v.select(idx === 0 ? -1 : idx);
+    v.select(idx === 0 ? -1 : idx, opts);
     v.flyTo(idx);
     if (opts.focus !== false) v.el.focus({ preventScroll: true });
     return true;

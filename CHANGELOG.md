@@ -1,8 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.3.1
 
-- The VS Code extension is on the Marketplace as **Scope Diagrams**, and has an icon.
+- The VS Code extension is on the Marketplace as **Scope Diagrams**, with an icon.
+- When the preview follows the cursor it highlights the box and no longer opens the details panel,
+  which covered it.
+- In a narrow diagram, a clicked box moves clear of its details panel, and the hint no longer slides
+  under the zoom buttons.
+- `followRef` takes `inspect: false` to highlight a node without opening its details.
 
 ## 0.3.0
 

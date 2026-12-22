@@ -1,58 +1,51 @@
-# Scope for VS Code
+# Scope Diagrams
 
-Scope is a plain-text document format for **infinitely nested, semantically zoomable
-architecture diagrams**. You write the tree once — systems, services, modules, files, functions — and the
-zoom level decides what you see. This extension makes `.scope` files a first-class citizen in VS Code.
+Architecture diagrams you can zoom into, written as plain text. Zoom into a system and its services
+appear. Keep going: modules, files, functions, and what each one does.
 
-![One Scope diagram at three depths: the whole platform, a service opened up, and the functions inside it with their signatures and notes](https://raw.githubusercontent.com/vrnrn/scope/main/docs/images/hero-light.png)
+![A .scope file on the left and its live preview on the right, zoomed in on the function the cursor is on](https://raw.githubusercontent.com/vrnrn/scope/main/docs/images/vscode-light.png)
 
-The format, examples and documentation are at [scope.vrnrn.com](https://scope.vrnrn.com).
+[Try it in the browser](https://scope.vrnrn.com) · [Documentation](https://scope.vrnrn.com/docs/) · [Source](https://github.com/vrnrn/scope)
 
-## Features
+## Start
 
-### Live preview
+Save this as `payments.scope` and press <kbd>⌘K V</kbd> (<kbd>Ctrl+K V</kbd>):
 
-- **Scope: Open Preview to the Side** (<kbd>⌘K V</kbd> / <kbd>Ctrl+K V</kbd>, or the preview icon in the editor
-  title bar) opens a live preview next to the editor. **Scope: Open Preview** (<kbd>⇧⌘V</kbd> /
-  <kbd>Ctrl+Shift+V</kbd>) opens it in the current column.
-- The preview updates as you type, and every diagram keeps its camera across edits.
-- It follows your VS Code color theme (light, dark and high contrast), unless the document sets
-  `theme: light` or `theme: dark` in its front matter.
-- Previews come back after a window reload.
+```scope
+::: Payments
+service gateway "API Gateway"
+  > Terminates TLS, authenticates, routes.
+  module auth
+    fn verifyToken(jwt: string): Claims
+      > Checks the signature against cached keys.
+store ledger "Ledger"
+gateway.auth.verifyToken => ledger "audit"
+:::
+```
 
-### Click to source, and source to preview
+Or draw the repository you have open:
 
-- **Click a node** in the preview to select its line in the editor. Double-click a paragraph, or click a
-  diagnostic in the preview, to jump to it and focus the editor.
-- **Move the cursor** inside a `:::` world and the preview flies to the node you are editing. Turn this off with
-  `scope.preview.followCursor`.
-- **Open the code behind a box.** Nodes with `{src: "path/to/file.ts:42"}` (which `scope gen` writes for every
-  file, class and function) get an **Open source** action in the preview's node inspector: the file opens beside
-  the preview at that line. Paths are relative to the document — or to the mounted file the node comes from.
+```sh
+npx @vrnrn/scope gen . -o map.scope
+```
 
-### Language support
+![One diagram at three depths: the whole platform, a service opened up, and the functions inside it](https://raw.githubusercontent.com/vrnrn/scope/main/docs/images/hero-light.png)
 
-- Syntax highlighting for prose, front matter and world blocks: kinds, ids, function signatures, labels,
-  `#tags`, `{attributes}` (with `status`, `src` and `link` called out), arrows (`->` `~>` `=>` `--` `<->`),
-  `>` notes, `//` comments and the `style`, `kind` and `tour` directives, including tour steps that are edges
-  (`a -> b caption`). In prose: callouts (`Note:`, `Tip:`, `Important:`, `Warning:`, `Danger:`, `Decision:`),
-  embedded views (`![[world/node|Caption]]`), images, task lists, definition lists, `~~strikethrough~~`,
-  bare URLs and code fence titles.
-- **Diagnostics** from the Scope parser as you type: unknown references, unclosed worlds, unreadable lines.
-- **Outline and breadcrumbs**: headings, worlds and the full node tree, with kind-specific icons.
-- **Go to Definition** and **hover** on `[[references]]` in prose and notes, on edge endpoints and on tour
-  steps. Hover shows the node's kind, label, signature and note.
-- **Completion**: kinds and directives at the start of a world line, node paths after an arrow, in tour steps
-  and inside `[[`; attribute keys inside `{ }` and the values of `status:` (`planned`, `new`, `changed`,
-  `deprecated`); front matter keys (`title`, `description`, `author`, `date`, `status`, `tags`, `toc`,
-  `theme`, `order`) and the values of `theme:` and `toc:`.
-- Folding for front matter, worlds, nested nodes, code fences and heading sections.
-- Comment toggling, bracket and quote pairing, and `>` note continuation on Enter.
+## What it does
 
-### Markdown
+- **The preview follows your cursor.** Move to a line and it flies to that box. It updates as you type,
+  keeps its place, and uses your colour theme. Turn following off with `scope.preview.followCursor`.
+- **Click a box to go to its line.** Boxes with `{src: "path/to/file.ts:42"}`, which `scope gen` writes for
+  every file, class and function, also get **Open source**.
+- **Diagnostics as you type**: unknown references, unclosed diagrams, unreadable lines.
+- **Outline, breadcrumbs and folding** for headings, diagrams and every box in them.
+- **Go to definition, hover and completion** for references, edges, tours, attributes and front matter.
+- **Export to one HTML file** that opens in any browser, with no server and no network.
 
-` ```scope ` fences in Markdown files are highlighted in the editor and rendered as live, zoomable diagrams in
-VS Code's built-in Markdown preview. A fence may hold a whole Scope document, or just the lines of one world:
+### In Markdown
+
+` ```scope ` blocks in Markdown files are highlighted, and drawn as live diagrams in the built-in Markdown
+preview:
 
 ````markdown
 ```scope
@@ -62,11 +55,6 @@ service api "API"
 store db "Postgres"
 ```
 ````
-
-### Export
-
-**Scope: Export to Standalone HTML** writes `<name>.html` next to the file. The page inlines the viewer and the
-document, so it opens in any browser — no server, no network.
 
 ## Commands
 
@@ -84,18 +72,7 @@ The preview and export commands are also in the Explorer context menu for `.scop
 |-------------------------------|---------|-------------|
 | `scope.preview.followCursor`  | `true`  | Fly the preview camera to the node under the editor cursor while editing inside a world block. |
 
-## Developing
+## Working on the extension
 
-From the repository root:
-
-```sh
-npm install
-npm run build -w packages/vscode     # bundles dist/
-npm run test -w packages/vscode      # unit + grammar tests
-npm run typecheck -w packages/vscode
-npm run package -w packages/vscode   # builds scope-vscode-<version>.vsix
-```
-
-To debug, open `packages/vscode` in VS Code and press <kbd>F5</kbd> (**Run Scope Extension**): it builds
-`dist/` and starts an Extension Development Host with the repository's `examples/` folder open. To install
-the packaged extension, use **Extensions: Install from VSIX…** or `code --install-extension scope-vscode-*.vsix`.
+[CONTRIBUTING.md](https://github.com/vrnrn/scope/blob/main/CONTRIBUTING.md) covers the repository. To debug, open
+`packages/vscode` in VS Code and press <kbd>F5</kbd>.

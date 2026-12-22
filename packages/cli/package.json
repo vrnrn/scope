@@ -1,6 +1,6 @@
 {
   "name": "@vrnrn/scope",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Zoomable architecture documents: write a system once as text, read it at every level of detail. Start, check, live-preview and build documents or a searchable docs site, and generate a map of any repository.",
   "keywords": [
     "architecture",
@@ -53,6 +53,6 @@
     "typescript": "^6.0.3"
   },
   "devDependencies": {
-    "@scope/core": "0.3.0"
+    "@scope/core": "0.3.1"
   }
 }

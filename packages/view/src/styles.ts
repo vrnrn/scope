@@ -117,7 +117,8 @@ export const VIEWER_CSS = /* css */ `
   background: var(--scope-chrome); box-shadow: 0 0 0 1px var(--scope-chrome-line), 0 8px 24px rgba(0,0,0,.16); opacity: 0; pointer-events: none;
   transition: .18s; max-width: calc(100% - 40px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--vfg); }
 .scope-toast.on { opacity: 1; transform: translate(-50%, 0); }
-@container (max-width: 560px) { .scope-hint { bottom: 52px; } .scope-inspector { top: auto; bottom: 52px; max-height: 46%; } }
+@container (max-width: 640px) { .scope-hint { bottom: 52px; } }
+@container (max-width: 560px) { .scope-inspector { top: auto; bottom: 52px; max-height: 46%; } }
 @media (pointer: coarse) {
   .scope-controls button { width: 40px; height: 38px; font-size: 17px; }
   .scope-crumbs button { padding: 7px 8px; }
@@ -125,7 +126,7 @@ export const VIEWER_CSS = /* css */ `
   .scope-tour { bottom: 62px; }
   .scope-search input { font-size: 16px; } /* below 16 px an iPhone zooms the page in */
 }
-@media (pointer: coarse) { @container (max-width: 560px) { .scope-hint, .scope-inspector { bottom: 62px; } } }
+@media (pointer: coarse) { @container (max-width: 640px) { .scope-hint { bottom: 62px; } } @container (max-width: 560px) { .scope-inspector { bottom: 62px; } } }
 .scope-viewer { container-type: size; }
 `;
 

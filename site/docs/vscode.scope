@@ -10,18 +10,18 @@ with every keystroke.
 
 ## Install
 
-Download the `.vsix` file from the
-[latest release](https://github.com/vrnrn/scope/releases/latest) and run
-**Extensions: Install from VSIX…** in the command palette, or build it yourself:
+Install [Scope Diagrams](https://marketplace.visualstudio.com/items?itemName=vrnrn.scope-vscode)
+from the Marketplace, or run:
 
 ```sh
-npm ci && npm run build              # at the repository root
-npm run package -w packages/vscode   # → packages/vscode/scope-vscode-*.vsix
-code --install-extension packages/vscode/scope-vscode-*.vsix
+code --install-extension vrnrn.scope-vscode
 ```
 
-Then open any
-`.scope` file and press <kbd>⌘K V</kbd> (<kbd>Ctrl+K V</kbd>) for the preview.
+For editors that don't use the Marketplace, download the `.vsix` file from the
+[latest release](https://github.com/vrnrn/scope/releases/latest) and run
+**Extensions: Install from VSIX…** in the command palette.
+
+Then open any `.scope` file and press <kbd>⌘K V</kbd> (<kbd>Ctrl+K V</kbd>) for the preview.
 
 ::: Editor and preview {id: loop, dir: right}
 ui editor "Editor"

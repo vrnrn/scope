@@ -54,7 +54,7 @@ function render(text: string) {
 
 /** Fly a world's camera to a node without stealing keyboard focus from the editor. */
 function focusNode(worldId: string, path: string) {
-  view?.followRef(worldId, path, { focus: false });
+  view?.followRef(worldId, path, { focus: false, inspect: false });
 }
 
 window.addEventListener('message', (e: MessageEvent<ToWebview>) => {

@@ -16,25 +16,24 @@
   <a href="https://scope.vrnrn.com"><strong>Try it live</strong></a> ·
   <a href="https://scope.vrnrn.com/docs/">Docs</a> ·
   <a href="#get-started">Get started</a> ·
-  <a href="examples/guide.scope">The format, by example</a> ·
-  <a href="skills/scope">Agent skill</a>
+  <a href="https://marketplace.visualstudio.com/items?itemName=vrnrn.scope-vscode">VS Code</a> ·
+  <a href="https://www.npmjs.com/package/@vrnrn/scope">npm</a>
 </p>
 
 <br>
 
 ```bash
-npx @vrnrn/scope init && npx @vrnrn/scope serve architecture.scope
+npx @vrnrn/scope gen . -o map.scope   # draw the repository you are in
+npx @vrnrn/scope serve map.scope      # and open it
 ```
 
-<p align="center">One command writes a starter document; the next opens it with live reload. No dependencies at runtime.</p>
+<p align="center">Or get <a href="https://marketplace.visualstudio.com/items?itemName=vrnrn.scope-vscode"><strong>Scope Diagrams for VS Code</strong></a>.</p>
 
-## Diagrams that don't rot
+## One tree, every level
 
-Architecture diagrams fail the same way. The overview is too vague to be useful, the
-detailed one is unreadable spaghetti, and the five diagrams in between drift apart until
-nobody trusts any of them.
-
-Scope keeps **one tree** and lets the zoom level decide what you see.
+Most systems end up with five diagrams: an overview too vague to use, a detailed one nobody can
+read, and three in between that disagree. Scope keeps one tree and lets the zoom level decide
+what you see.
 
 ```scope
 ::: Payments
@@ -48,15 +47,12 @@ gateway.auth.verifyToken => ledger "audit"
 :::
 ```
 
-- **Indentation is containment.** Nest as deep as the system goes. The renderer has been
-  tested 41 levels down, at a scale of 10⁻¹⁵, still pixel-sharp.
-- **Edges fold.** A connection between two functions in different services is drawn
-  between the services until you zoom in far enough to see the functions.
-- **Detail appears when it can be read.** Notes and signatures fade in as you approach,
-  so the overview is never cluttered with text you can't read anyway.
-- **Calm at any size.** Edges are routed along the corridors and free lanes the layout
-  leaves between boxes, labels go only where they fit, and connections unrelated to what
-  you're looking at recede.
+- **Indentation is containment.** Nest as deep as the system goes. It stays sharp 41 levels down.
+- **Edges fold.** A call between two functions is drawn between their services until you are close
+  enough to see the functions.
+- **Detail waits until it can be read.** Notes and signatures fade in as you approach.
+- **Edges keep out of the way.** They run in the gaps between boxes, never through one they don't
+  belong to.
 
 <p align="center">
   <picture>
@@ -65,35 +61,35 @@ gateway.auth.verifyToken => ledger "audit"
   </picture>
 </p>
 
-## A whole document, not just a diagram
+## In VS Code
 
-A `.scope` file reads like a clean Markdown note. The prose and the diagrams know about
-each other:
+Put the cursor on a line and the preview flies to that box. Click a box and the editor jumps to
+its line. You also get highlighting, diagnostics, an outline, completion, go to definition, and
+live `scope` blocks in the Markdown preview.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/vscode-dark.png">
+    <img src="docs/images/vscode-light.png" width="900" alt="VS Code with a .scope file on the left and its live preview on the right, zoomed in on the function the cursor is on">
+  </picture>
+</p>
+
+Install [Scope Diagrams](https://marketplace.visualstudio.com/items?itemName=vrnrn.scope-vscode)
+from the Marketplace, open a `.scope` file and press <kbd>⌘K V</kbd> (<kbd>Ctrl+K V</kbd>).
+
+## A document, not just a diagram
+
+A `.scope` file reads like a Markdown note, and its prose and diagrams know about each other:
 
 | Write | Get |
 |---|---|
-| `[[gateway.auth]]` | a link that flies the diagram camera to that node |
-| `![[payments/ledger]]` | a live figure framed on one part of the world, right where the text talks about it |
-| `tour checkout` with `user -> gateway  caption` steps | a guided walk through a request, with the flow animated along each edge |
+| `[[gateway.auth]]` | a link that flies the diagram to that box |
+| `![[payments/ledger]]` | a live figure framed on one part of the diagram |
+| `tour checkout` with `user -> gateway  caption` steps | a guided walk through a request |
 | `{status: planned}` | a badge, a dashed outline and an entry in the legend |
-| `{src: "src/auth/jwt.ts:42"}` | "Open source" in the inspector; one click in VS Code |
+| `{src: "src/auth/jwt.ts:42"}` | a box that opens its source in VS Code |
 
-Plus everything a documentation format needs: callouts, highlighted code with copy
-buttons, sortable tables with alignment and captions, footnotes, reference links,
-collapsible sections, task and definition lists, images, heading anchors, a contents
-sidebar, deep links to any node, and print styles. See
-[the guide](examples/guide.scope) and the [format spec](docs/SPEC.md).
-
-## Everything around it
-
-| | |
-|---|---|
-| **Viewer** | Click a box to fly in and open the inspector: its notes, signature, and every incoming and outgoing connection as a link. Search (`/`), tours (`t`), legend (`l`), copy a link to the current view, export PNG. |
-| **`scope gen`** | Point it at a repository and get the map: packages, files, classes and functions with their doc comments, dependency and call edges. TypeScript/JavaScript through the compiler API; Python, Go and Rust through tree-sitter. 8,900 nodes in 1.7 s. |
-| **Sites** | `scope build docs/` turns a folder into a site with navigation, search across every page and every diagram node, and rewritten cross-page links. The [Scope docs](https://scope.vrnrn.com/docs/) are built this way. |
-| **VS Code** | Highlighting, a live side preview, click a box to jump to its line, diagnostics, outline, completion, go to definition, and `scope` blocks in Markdown preview. |
-| **Agent skill** | [`skills/scope`](skills/scope) teaches coding agents to map a repo, write the document around it, and check it. |
-| **Library** | `Scope.render(element, source)` or `<scope-view src="arch.scope">`. About 30 KB gzipped, no dependencies, a frame in ~1 ms on 13,000 nodes. |
+[The guide](examples/guide.scope) shows the whole format, and [the spec](docs/SPEC.md) defines it.
 
 ## Get started
 
@@ -105,7 +101,9 @@ npx @vrnrn/scope check docs               # diagnostics with line numbers; exit 
 npx @vrnrn/scope build docs -o site       # a static site, or one offline HTML file for a single page
 ```
 
-Embed it in any page:
+You need Node 22 or newer. `gen` reads TypeScript, JavaScript, Python, Go and Rust.
+
+**In your own page.** The viewer is one script, about 60 KB gzipped, with no dependencies:
 
 ```html
 <script src="scope.iife.js"></script>
@@ -113,8 +111,8 @@ Embed it in any page:
 <scope-view src="architecture.scope" world="payments" focus="gateway.auth"></scope-view>
 ```
 
-VS Code: download the `.vsix` from the [latest release](https://github.com/vrnrn/scope/releases/latest)
-and install it with *Extensions: Install from VSIX…*. Open a `.scope` file and press <kbd>⌘K V</kbd>.
+**With a coding agent.** [`skills/scope`](skills/scope) teaches it to map a repository, write the
+document around the map, and check it.
 
 ## How it stays fast at any depth
 
@@ -123,7 +121,8 @@ to whichever box you're inside, re-anchoring as you zoom. Nothing is ever expres
 global coordinates, so precision never runs out. Flights use the van Wijk–Nuij optimal
 zoom-pan path, rewritten to land exactly at any depth. Each frame is one culling walk and
 five paint passes. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the details and the
-numbers.
+numbers, and [A diagram with no bottom](https://vrnrn.com/writing/a-diagram-with-no-bottom/) tells
+the story with a live one.
 
 | | |
 |---|---|

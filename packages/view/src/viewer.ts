@@ -345,7 +345,7 @@ export class WorldViewer {
       if (vw > 560) right = this.inspector.offsetWidth + 10;
       else bottom = Math.max(bottom, this.inspector.offsetHeight + 52);
     }
-    if (vw - right < 260) right = 0;
+    if (vw - right < 200) right = 0;
     if (vh - bottom < 110) bottom = 0;
     space.vw = vw - right;
     space.vh = vh - bottom;
@@ -385,9 +385,11 @@ export class WorldViewer {
     this.flyTo(this.homeNode());
   }
 
-  select(node: number) {
+  /** Highlight a node and open its details; `inspect: false` only highlights it. */
+  select(node: number, opts: { inspect?: boolean } = {}) {
     this.state.selected = node;
-    if (node > 0) this.openInspector(node);
+    if (node > 0) this.hint.classList.add('gone');
+    if (node > 0 && opts.inspect !== false) this.openInspector(node);
     else this.closeInspector();
     this.invalidate();
   }
