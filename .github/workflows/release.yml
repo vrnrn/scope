@@ -2,8 +2,8 @@
 # - npm: trusted publishing through OIDC (npmjs.com trusts this workflow file), so no npm token
 #   is stored here. A version that is already on npm is skipped, so re-running a tag is safe.
 # - GitHub release: the VS Code extension (.vsix) is attached.
-# - Marketplaces: the extension goes to the VS Code Marketplace and Open VSX when the
-#   VSCE_PAT / OVSX_PAT repository secrets exist; without them those steps are skipped.
+# - VS Code Marketplace: marketplace.yml is started for the tag.
+# - Open VSX: published when the OVSX_PAT repository secret exists; skipped without it.
 name: Release
 
 on:
@@ -52,7 +52,6 @@ jobs:
     permissions:
       contents: write
     env:
-      VSCE_PAT: ${{ secrets.VSCE_PAT }}
       OVSX_PAT: ${{ secrets.OVSX_PAT }}
     steps:
       - uses: actions/checkout@v6
@@ -68,11 +67,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" packages/vscode/*.vsix --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes "See [CHANGELOG.md](https://github.com/$GITHUB_REPOSITORY/blob/main/CHANGELOG.md)." || gh release upload "$GITHUB_REF_NAME" packages/vscode/*.vsix --repo "$GITHUB_REPOSITORY" --clobber
-      - name: Publish to the VS Code Marketplace
-        if: env.VSCE_PAT != ''
-        working-directory: packages/vscode
-        run: npx vsce publish --packagePath *.vsix --skip-duplicate
       - name: Publish to Open VSX
         if: env.OVSX_PAT != ''
         working-directory: packages/vscode
         run: npx --yes ovsx@0 publish *.vsix --pat "$OVSX_PAT" --skip-duplicate
+
+  marketplace:
+    needs: vsix
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Start the Marketplace workflow for this tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run marketplace.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"

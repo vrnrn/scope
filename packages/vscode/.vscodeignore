@@ -2,6 +2,7 @@
 !package.json
 !README.md
 !LICENSE
+!icon.png
 !language-configuration.json
 !syntaxes/*.json
 !dist/*.js

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The VS Code extension has an icon.
+
 ## 0.3.0
 
 **Dense maps**

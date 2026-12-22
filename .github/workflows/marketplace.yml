@@ -1,0 +1,34 @@
+# Publishes the VS Code extension to the Visual Studio Marketplace.
+#   gh workflow run marketplace.yml              the version on main
+#   gh workflow run marketplace.yml --ref v0.3.0 the version of a tag
+# The release workflow starts it for every tag. It uses trusted publishing: the Marketplace trusts
+# this file (marketplace.visualstudio.com/manage, Trusted Publishing), so no token is stored.
+# A version that is already there is skipped.
+name: Marketplace
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+concurrency: marketplace
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: npm run package -w packages/vscode
+      - run: npx vsce publish --oidc --packagePath *.vsix --skip-duplicate
+        working-directory: packages/vscode

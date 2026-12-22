@@ -4,6 +4,7 @@
   "description": "Write infinitely nested, semantically zoomable architecture diagrams as text. Live preview, click-to-source, outline, diagnostics and Markdown fences for the .scope format.",
   "version": "0.3.0",
   "publisher": "vrnrn",
+  "icon": "icon.png",
   "license": "MIT",
   "homepage": "https://scope.vrnrn.com",
   "bugs": {
