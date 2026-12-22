@@ -2,7 +2,7 @@
   "name": "scope-vscode",
   "displayName": "Scope",
   "description": "Write infinitely nested, semantically zoomable architecture diagrams as text. Live preview, click-to-source, outline, diagnostics and Markdown fences for the .scope format.",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "publisher": "vrnrn",
   "license": "MIT",
   "homepage": "https://scope.vrnrn.com",
@@ -158,8 +158,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
-    "@scope/core": "0.2.1",
-    "@scope/view": "0.2.1",
+    "@scope/core": "0.3.0",
+    "@scope/view": "0.3.0",
     "@types/vscode": "^1.90.0",
     "@vscode/vsce": "^4.1.1",
     "vscode-oniguruma": "^2.0.1",

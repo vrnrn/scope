@@ -1,6 +1,26 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
+
+**Dense maps**
+- Edges find their way through the gaps between boxes. In a map of a real codebase no connector
+  crosses a box it does not belong to, or runs along a border.
+- Edges that travel together between two containers are drawn as one trunk that branches.
+- A container with a long row or column of children breaks it into several, so its contents are
+  larger and the space is used.
+- Names appear sooner, for all the boxes of a container at once, and boxes that are still too small
+  to read are easier to see.
+
+**Phones and Safari**
+- On a phone the overview is stacked to fill the screen. It used to be a thin strip across the middle.
+- Pinching on a trackpad zooms the diagram in Safari. It used to zoom the page.
+- A tap still counts when the finger moves a little, and buttons are larger on touch screens.
+
+**Generated maps**
+- `scope gen` marks the files most others import in amber, lists them above the diagram and visits
+  them in the tour. Each says how many files use it.
+- When a file has more symbols than fit, the ones the rest of the file calls are kept first.
+- Descriptions in Rust files are read whole. They used to stop after their first line.
 
 **Connectors**
 - Edges no longer run along the borders of boxes. An edge leaves a box straight, turns in the gap
@@ -21,6 +41,9 @@
 - On a phone, swiping over a diagram scrolls the page. Tap it, or use two fingers, to move inside.
 - A diagram without a `height` is as tall as it needs to be, and the overview stays fitted when the
   window changes size.
+- Headings make way for the breadcrumbs, and pointers to places outside the view keep clear of each other.
+- In a dark diagram on a light page the breadcrumbs, buttons and captions are light. They were black.
+- Large maps are laid out faster: 13,333 boxes in about a quarter of the time.
 - What you select stays highlighted wherever the pointer rests. Search opens in front of the panel,
   Escape updates the panel, and the breadcrumbs name the box you selected.
 

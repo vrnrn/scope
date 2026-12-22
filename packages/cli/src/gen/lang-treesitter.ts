@@ -327,7 +327,7 @@ const rustDoc = (n: Node) =>
       (c) => (c.type === 'line_comment' && c.text.startsWith('///')) || (c.type === 'block_comment' && c.text.startsWith('/**')),
       (c) => c.type === 'attribute_item',
     )
-      .map((t) => t.replace(/^\/\/\/\s?/, '').replace(/^\/\*\*|\*\/$/g, ''))
+      .map((t) => t.trimEnd().replace(/^\/\/\/\s?/, '').replace(/^\/\*\*|\*\/$/g, ''))
       .join('\n'),
   );
 
@@ -381,7 +381,7 @@ function rustUse(arg: Node | null, out: Import[]) {
 function rust(root: Node, out: FileOutline) {
   const top = kids(root);
   const inner = top.filter((c) => c.type === 'line_comment' && c.text.startsWith('//!'));
-  if (inner.length) out.doc = summarize(inner.map((c) => c.text.replace(/^\/\/!\s?/, '')).join('\n'));
+  if (inner.length) out.doc = summarize(inner.map((c) => c.text.trimEnd().replace(/^\/\/!\s?/, '')).join('\n'));
   const types = new Map<string, Sym>();
   const typeSym = (name: string, at: Node, kind: Sym['kind'], exported: boolean) => {
     let s = types.get(name);

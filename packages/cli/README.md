@@ -143,10 +143,13 @@ How it reads a repository:
   workspace crates. Edges are emitted file to file; the viewer folds them onto whatever is visible.
   Calls between functions of the same file (and `this.x()` / `self.x()` between methods of a class) are
   drawn too.
-- **Tour**: one stop per package at its likely entry point (`main`, `cli`, `server`, `app`, `index`…).
+- **Tour**: one stop per package at its likely entry point (`main`, `cli`, `server`, `app`, `index`…),
+  then the most used files.
+- **Most used files**: the files most others import are drawn in amber and listed above the diagram.
 
 Re-running onto an existing file replaces only the block between `// scope:gen:begin` and
-`// scope:gen:end` and the generated summary lines (`This map was generated…`, `Entry points:`); prose
+`// scope:gen:end` and the generated summary lines (`This map was generated…`, `Entry points:`,
+`Most used files:`); prose
 you wrote around them, and anything you add inside the world after the end marker (styles, extra edges,
 tours), is kept.
 

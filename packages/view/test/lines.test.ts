@@ -42,3 +42,43 @@ test('what is inside a box keeps the same margin on every side', () => {
   assert.ok(Math.abs(top - bottom) < 1e-6);
   assert.ok(m.ix >= top - 1e-6 && Math.abs(m.w - m.ix - m.cw * m.s - m.ix) < 1e-6);
 });
+
+/** Modules full of functions that call each other across modules: the kind of map `scope gen` makes. */
+function dense(modules: number, fns: number): string {
+  let s = '::: W\nsystem s\n';
+  for (let m = 0; m < modules; m++) {
+    s += `  module m${m}\n`;
+    for (let f = 0; f < fns; f++) s += `    fn f${f}\n`;
+  }
+  // a fixed, uneven spread of calls
+  for (let i = 0; i < modules * fns * 2; i++) {
+    const [a, f, b, g] = [i % modules, (i * 7) % fns, (i * 5 + 1) % modules, (i * i + 3) % fns];
+    if (a !== b || f !== g) s += `s.m${a}.f${f} -> s.m${b}.f${g}\n`;
+  }
+  return s + ':::';
+}
+
+test('in a dense map no connector crosses a box that it does not belong to', () => {
+  const r = checkLines(parse(dense(9, 8)).worlds[0]);
+  assert.ok(r.edges > 120, `${r.edges} connectors drawn`);
+  assert.deepEqual(r.border, []);
+  assert.deepEqual(r.through, []);
+});
+
+test('a tall view gets a tall overview, with connectors as clean', () => {
+  const src = readFileSync(new URL('examples/agent-platform.scope', root), 'utf8');
+  const w = parse(src).worlds[0];
+  const [wide] = layoutWorld(w).nodes;
+  const [tall] = layoutWorld(w, undefined, { tall: true }).nodes;
+  assert.ok(wide.cw > wide.ch && tall.ch > tall.cw, `${wide.cw}x${wide.ch}, ${tall.cw}x${tall.ch}`);
+  const r = checkLines(parse(src).worlds[0], 400, true);
+  assert.deepEqual([...r.border, ...r.through], []);
+});
+
+test('a long rank is broken into rows', () => {
+  const fns = Array.from({ length: 24 }, (_, i) => `f${i}`);
+  const w = parse(`::: W\nmodule m\n  fn main\n${fns.map((c) => `  fn ${c}\n  main -> ${c}`).join('\n')}\n:::`).worlds[0];
+  const m = layoutWorld(w).nodes[1];
+  assert.ok(m.cw / m.ch < 2.5 && m.ch / m.cw < 2.5, `${m.cw}x${m.ch}`);
+  assert.deepEqual(checkLines(w).through, []);
+});

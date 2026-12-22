@@ -233,11 +233,13 @@ func (s *Store) read(key string) ([]byte, error) { return nil, nil }
 `,
     'store/store_test.go': 'package store\n',
     'engine/Cargo.toml': '[package]\nname = "kv-engine"\ndescription = "Storage engine."\n',
-    'engine/src/lib.rs': `//! The engine crate.
+    'engine/src/lib.rs': `//! The engine crate. It keeps
+//! pages in order.
 pub mod page;
 use crate::page::Page;
 
-/// Compacts pages. Runs in the background.
+/// Compacts pages. Runs in
+/// the background.
 pub fn compact(pages: &[Page]) -> usize { merge(); 0 }
 fn merge() {}
 
@@ -269,11 +271,30 @@ impl Page {
     const compact = node(w, 'KV.kv_engine.lib_rs.compact');
     assert.equal(compact.signature, '(pages: &[Page]): usize');
     assert.equal(compact.noteText, 'Compacts pages. Runs in the background.');
+    assert.match(node(w, 'KV.kv_engine.lib_rs').noteText, /The engine crate\. It keeps pages in order\./, 'comments of several lines are read whole');
     assert.ok(!w.nodes.some((n) => n.id === 'tests'));
     assert.equal(node(w, 'KV.kv_engine.page_rs.Page.new').noteText, 'Creates a page.');
     assert.ok(hasEdge(w, 'KV.kv_engine.lib_rs', 'KV.kv_engine.page_rs'));
     assert.ok(hasEdge(w, 'KV.kv_engine.lib_rs.compact', 'KV.kv_engine.lib_rs.merge'));
     assert.ok(hasEdge(w, 'KV.kv_engine.page_rs.Page.new', 'KV.kv_engine.page_rs.Page.check'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the files most others import are marked, listed and toured', async () => {
+  const files: Record<string, string> = { 'package.json': '{"name":"app"}', 'src/util.ts': '// Shared helpers\n\nexport const x = 1;\n', 'src/rare.ts': 'export const y = 1;\n' };
+  for (const f of ['a', 'b', 'c', 'd', 'e']) files[`src/${f}.ts`] = `import { x } from './util';\n${f === 'a' ? "import { y } from './rare';\n" : ''}export const ${f} = x;\n`;
+  const dir = repo(files);
+  try {
+    const r = await generate(dir);
+    const w = world(r.doc);
+    const util = w.nodes.find((n) => n.label === 'util.ts')!;
+    assert.match(util.noteText, /Shared helpers\. Used by 5 files\./);
+    assert.equal(util.style.hue, 'amber');
+    assert.notEqual(w.nodes.find((n) => n.label === 'rare.ts')!.style.hue, 'amber');
+    assert.ok(w.tours[0].steps.some((s) => s.node === util.idx));
+    assert.match(r.doc, /^Most used files.*util\.ts\]\] \(5\)/m);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

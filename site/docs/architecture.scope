@@ -164,8 +164,8 @@ Each frame is one walk and five paint passes.
 
 1. **Collect.** A pre-order walk from the root, culling by viewport and size. For a
    container whose children's labels would be `px` pixels tall: below 0.9 px the
-   interior is not visited; children are silhouettes until legible; labels fade in
-   over 4.5–7 px and notes over 4.6–6.8 px. Nothing is greeked: what you cannot read
+   interior is not visited; children are silhouettes until legible; names fade in
+   over 3–5.6 px, all siblings together, and notes over 4.6–6.8 px. Nothing is greeked: what you cannot read
    yet is not on screen as noise. Off-screen siblings are recorded, not descended,
    so edges can attach to them.
 2. **Containers**, back to front.
@@ -173,9 +173,9 @@ Each frame is one walk and five paint passes.
    deepest *legible* ancestor of both ends, and parallel edges merge into one stroke
    with a count. Siblings use the layout's own route. Other edges follow the
    corridor the layout reserved between the two children of their lowest common
-   ancestor, then, inside each container, step into the margin, run along the
-   nearest free lane between rows or columns, and drop into the child that holds the
-   endpoint, level by level. Every segment is horizontal or vertical with rounded
+   ancestor, then, inside each container, take the shortest way with the fewest turns
+   through the gaps between its children, level by level. More than three edges
+   between the same two containers are one trunk that branches where they part. Every segment is horizontal or vertical with rounded
    corners. Edges touching the hovered or selected node are highlighted; the rest
    recede.
 4. **Leaves**, over the edges.
@@ -190,9 +190,9 @@ and scaled linearly.
 
 | Measure | Value |
 |:---|---:|
-| 13,333 nodes and 3,852 edges: parse | ~55 ms |
-| the same: layout and mounts | ~126 ms |
-| the same: frame time at any zoom | ~1.1 ms average, ~2 ms worst |
+| 13,333 nodes and 3,852 edges: parse | ~45 ms |
+| the same: layout and mounts | ~135 ms |
+| the same: frame time at any zoom | ~1.8 ms average, ~3.5 ms worst |
 | deepest tested | 41 levels, scale 8.5 × 10⁻¹⁶ |
 
 Table: Measured with poc/bench.html in the repository (run `bench()` in the console).

@@ -58,7 +58,12 @@ export const METRICS = {
 
 const M = METRICS;
 
-export function layoutWorld(world: World, measure: Measurer = approxMeasure): WorldLayout {
+export type LayoutOptions = {
+  /** For a view that is taller than wide (a phone): the overview is stacked to fill it. */
+  tall?: boolean;
+};
+
+export function layoutWorld(world: World, measure: Measurer = approxMeasure, opts: LayoutOptions = {}): WorldLayout {
   const N = world.nodes.length;
   const nodes: NodeLayout[] = new Array(N);
   const routes = new Map<number, Route[]>();
@@ -87,6 +92,10 @@ export function layoutWorld(world: World, measure: Measurer = approxMeasure): Wo
     for (const c of world.nodes[i].children) st.push(c);
   }
   order.reverse();
+
+  /** how many nodes each one contains, at any depth */
+  const inside = new Int32Array(N);
+  for (const i of order) if (i) inside[world.nodes[i].parent] += inside[i] + 1;
 
   for (const i of order) {
     const n = world.nodes[i];
@@ -127,24 +136,36 @@ export function layoutWorld(world: World, measure: Measurer = approxMeasure): Wo
       for (const { a, b, w } of le.values()) edges.push([pos.get(a)!, pos.get(b)!, w]);
     }
     const mode = n.style.layout ?? (edges.length ? 'flow' : 'grid');
-    const target = isRoot ? 1.65 : 1.35;
-    const fixedDir = n.style.dir ?? (isRoot ? ((world.attrs.dir as 'down' | 'right' | undefined) ?? null) : null);
+    // what the overview frames: the world, and its only box when there is just one
+    const tall = !!opts.tall && (isRoot || (n.parent === 0 && world.nodes[0].children.length === 1));
+    const target = tall ? 0.6 : isRoot ? 1.65 : 1.35;
+    const fixedDir = n.style.dir ?? (isRoot && !tall ? ((world.attrs.dir as 'down' | 'right' | undefined) ?? null) : null);
     let res: PlaceResult;
     if (mode === 'row') res = line(sizes, 'x');
     else if (mode === 'column') res = line(sizes, 'y');
     else if (mode === 'flow' && edges.length) {
-      const fit = (r: PlaceResult) => Math.abs(Math.log(r.w / r.h / target)) + 0.15 * Math.log((r.w * r.h) / 1e4);
-      if (fixedDir) res = layered(sizes, edges, fixedDir);
-      else {
-        // pick the direction whose shape best fits the frame it will be shown in
-        const a = layered(sizes, edges, 'down');
-        const b = layered(sizes, edges, 'right');
-        res = fit(b) < fit(a) - 0.05 ? b : a;
-        // long chains make slivers: a grid in declaration order reads better there
-        if (!n.style.layout && kids.length >= 8 && Math.abs(Math.log(res.w / res.h / target)) > Math.log(3)) {
-          const g = grid(sizes, target);
-          if (fit(g) < fit(res) - 0.3) res = g;
-        }
+      // how small the children end up in a frame of the target shape: lower is more readable
+      const fit = (r: PlaceResult) => Math.max(Math.log(r.w / target), Math.log(r.h));
+      const dirs: ('down' | 'right')[] = fixedDir ? [fixedDir] : ['down', 'right'];
+      const plain = dirs.map((dir) => layered(sizes, edges, dir));
+      res = plain[0];
+      if (plain[1] && fit(plain[1]) < fit(res) - 0.05) res = plain[1];
+      // a long row or column wastes most of the frame: try again with rows no longer than the frame
+      if (kids.length >= 5 && Math.abs(Math.log(res.w / res.h / target)) > 0.45) {
+        const area = sizes.reduce((t, z) => t + (z.w + M.gapX) * (z.h + M.gapY), 0);
+        dirs.forEach((dir, d) => {
+          const len = dir === 'down' ? Math.sqrt(area * target) : Math.sqrt(area / target);
+          for (const f of [1.1, 1.5]) {
+            if (plain[d].row! <= len * f) break;
+            const r = layered(sizes, edges, dir, len * f);
+            if (fit(r) < fit(res) - 0.08) res = r;
+          }
+        });
+      }
+      // long chains make slivers: a grid in declaration order reads better there
+      if (!fixedDir && !n.style.layout && kids.length >= 8) {
+        const g = grid(sizes, target);
+        if (fit(g) < fit(res) - 1) res = g;
       }
     } else res = grid(sizes, target);
 
@@ -170,17 +191,15 @@ export function layoutWorld(world: World, measure: Measurer = approxMeasure): Wo
     }
 
     // Box size grows slowly with complexity, interior scaled to fit.
-    let desc = 0;
-    const st2 = [...kids];
-    while (st2.length) {
-      const c = st2.pop()!;
-      desc++;
-      st2.push(...world.nodes[c].children);
-    }
+    const desc = inside[i];
     const lw = measure(n.label, M.label, true, mono);
     const minW = Math.max(n.noteText ? 250 : 170, lw + 2 * M.pad + 40);
     let W = Math.max(clamp(190 + 26 * Math.sqrt(desc), 210, 440), minW);
-    const s = Math.min(M.maxScale, (W - 2 * M.ipad) / cw, (W * 1.15) / ch);
+    // much content earns a larger box, half way to the size at which it would need no shrinking
+    const slim = tall ? 1.7 : 1.15; // height of the interior, at most, over the width of the box
+    const natural = Math.max(M.maxScale * cw + 2 * M.ipad, (M.maxScale * ch) / slim);
+    if (natural > W) W = Math.min(900, Math.sqrt(W * natural));
+    const s = Math.min(M.maxScale, (W - 2 * M.ipad) / cw, (W * slim) / ch);
     // when height or scale is the limit, close in on the contents: the margin is the same all round
     W = Math.max(minW, Math.min(W, cw * s + 2 * M.ipad));
     const labelLines = [n.label];
@@ -231,6 +250,8 @@ type PlaceResult = {
   ys: number[];
   w: number;
   h: number;
+  /** the length of the longest rank, for layered placement */
+  row?: number;
   routes: { from: number; to: number; pts: number[]; count: number }[];
 };
 
@@ -322,8 +343,9 @@ function gridDims(sizes: Size[], c: number, g: number) {
  * Layered placement for a small flat graph:
  * cycle breaking -> longest-path ranks -> virtual nodes -> barycentre ordering
  * -> order-preserving least-squares x placement (pool adjacent violators).
+ * A rank longer than `maxRow` continues on the next one.
  */
-export function layered(sizes: Size[], edgesIn: [number, number, number][], dir: 'down' | 'right'): PlaceResult {
+export function layered(sizes: Size[], edgesIn: [number, number, number][], dir: 'down' | 'right', maxRow = Infinity): PlaceResult {
   const horiz = dir === 'right';
   const sz = sizes.map((s) => (horiz ? { w: s.h, h: s.w } : { w: s.w, h: s.h }));
   const n = sz.length;
@@ -384,9 +406,16 @@ export function layered(sizes: Size[], edgesIn: [number, number, number][], dir:
   const q: number[] = [];
   for (let i = 0; i < n; i++) if (indeg[i] === 0 && connected[i]) q.push(i);
   const topo: number[] = [];
-  while (q.length) {
-    const u = q.shift()!;
+  const rowW: number[] = [];
+  const full = (u: number, r: number) => rowW[r] > 0 && rowW[r] + sz[u].w + M.gapX > maxRow;
+  const settle = (u: number) => {
+    while (full(u, rank[u])) rank[u]++;
+    rowW[rank[u]] = (rowW[rank[u]] ?? 0) + sz[u].w + M.gapX;
+  };
+  for (let head = 0; head < q.length; head++) {
+    const u = q[head];
     topo.push(u);
+    settle(u);
     for (const v of succ[u]) {
       rank[v] = Math.max(rank[v], rank[u] + 1);
       if (--indeg[v] === 0) q.push(v);
@@ -396,9 +425,18 @@ export function layered(sizes: Size[], edgesIn: [number, number, number][], dir:
   for (let t = topo.length - 1; t >= 0; t--) {
     const u = topo[t];
     if (pred[u].length === 0 && succ[u].length) {
-      rank[u] = Math.min(...succ[u].map((v) => rank[v])) - 1;
+      const to = Math.min(...succ[u].map((v) => rank[v])) - 1;
+      if (to === rank[u] || full(u, to)) continue;
+      rowW[rank[u]] -= sz[u].w + M.gapX;
+      rowW[to] = (rowW[to] ?? 0) + sz[u].w + M.gapX;
+      rank[u] = to;
     }
   }
+
+  const row = Math.max(0, ...rowW.map((w) => w ?? 0));
+  // no empty ranks: sources that moved down may leave some
+  const used = [...new Set(rank.filter((_, i) => connected[i]))].sort((a, b) => a - b);
+  for (let i = 0; i < n; i++) if (connected[i]) rank[i] = used.indexOf(rank[i]);
 
   // --- layers with virtual nodes
   type V = { id: number; w: number; h: number; real: boolean };
@@ -437,18 +475,26 @@ export function layered(sizes: Size[], edgesIn: [number, number, number][], dir:
     for (const L of layers) L.forEach((v, i) => (posIn[v] = i));
   };
   setPos();
+  // crossings between two ranks are the inversions among their edges: counted with a Fenwick tree
+  const tree = new Int32Array(Math.max(1, ...layers.map((L) => L.length)) + 1);
   const crossings = () => {
     let c = 0;
     for (let r = 0; r + 1 < layers.length; r++) {
-      const segs: [number, number][] = [];
-      for (const a of layers[r]) for (const b of down[a]) segs.push([posIn[a], posIn[b]]);
-      for (let i = 0; i < segs.length; i++)
-        for (let j = i + 1; j < segs.length; j++) {
-          const [a1, b1] = segs[i];
-          const [a2, b2] = segs[j];
-          if ((a1 - a2) * (b1 - b2) < 0) c++;
+      const m = layers[r + 1].length;
+      tree.fill(0, 0, m + 1);
+      let seen = 0;
+      const L = layers[r];
+      for (let i = 0; i < L.length; i++) {
+        const to = down[L[i]];
+        // edges from one node do not cross each other: count them all before adding any
+        for (let k = 0; k < to.length; k++) {
+          let upTo = 0;
+          for (let p = posIn[to[k]] + 1; p > 0; p -= p & -p) upTo += tree[p];
+          c += seen - upTo;
         }
-      if (c > 1e6) return c;
+        for (let k = 0; k < to.length; k++) for (let p = posIn[to[k]] + 1; p <= m; p += p & -p) tree[p]++;
+        seen += to.length;
+      }
     }
     return c;
   };
@@ -631,9 +677,9 @@ export function layered(sizes: Size[], edgesIn: [number, number, number][], dir:
         r.pts[k] = r.pts[k + 1];
         r.pts[k + 1] = t;
       }
-    return { xs: ys, ys: xs, w: H, h: W, routes };
+    return { xs: ys, ys: xs, w: H, h: W, row, routes };
   }
-  return { xs, ys, w: W, h: H, routes };
+  return { xs, ys, w: W, h: H, row, routes };
 }
 
 /** One edge crossing a gap between layers: it arrives at x1, leaves at x2, and turns in `lane`. */
@@ -658,15 +704,28 @@ function assignLanes(turns: Turn[]): number {
   if (n <= 1500) {
     // greedy linear ordering: repeatedly take the turn that most wants to come first
     const pull = new Float64Array(n);
-    const want = (i: number, j: number) => (hi[i] + near < lo[j] || hi[j] + near < lo[i] ? 0 : cost(j, i) - cost(i, j));
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (i !== j) pull[i] += want(i, j);
+    // turns that do not meet do not care: only neighbours in `order`, sorted by where they begin, can
+    const meets: { j: number; want: number }[][] = turns.map(() => []);
+    for (let p = 0; p < n; p++) {
+      const i = order[p];
+      for (let q = p + 1; q < n; q++) {
+        const j = order[q];
+        if (lo[j] > hi[i] + near) break;
+        const want = cost(j, i) - cost(i, j);
+        if (!want) continue;
+        pull[i] += want;
+        pull[j] -= want;
+        meets[i].push({ j, want: -want });
+        meets[j].push({ j: i, want });
+      }
+    }
     const left = order.splice(0, n);
     while (left.length) {
       let at = 0;
       for (let k = 1; k < left.length; k++) if (pull[left[k]] > pull[left[at]]) at = k;
       const [i] = left.splice(at, 1);
       order.push(i);
-      for (const j of left) pull[j] -= want(j, i);
+      for (const m of meets[i]) pull[m.j] -= m.want;
     }
   }
   let count = 0;

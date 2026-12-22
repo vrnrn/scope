@@ -2,14 +2,14 @@
 import { readFileSync, statSync } from 'node:fs';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import { extOf, isSource, LANGUAGES, listFiles, looksGenerated } from './discover.ts';
-import { emitWorldBody, ENTRIES_PREFIX, SUMMARY_PREFIX, type TourStop } from './emit.ts';
+import { emitWorldBody, ENTRIES_PREFIX, HUBS_PREFIX, SUMMARY_PREFIX, type TourStop } from './emit.ts';
 import { extractTs, TS_EXTS } from './lang-ts.ts';
 import { extractTreeSitter, TREE_SITTER_EXTS } from './lang-treesitter.ts';
 import type { FileOutline } from './model.ts';
 import { detectPackages } from './packages.ts';
 import { Resolver } from './resolve.ts';
 import { summarize } from './text.ts';
-import { assignIds, buildTree, callEdges, prune, selectEdges, type GEdge, type GNode } from './tree.ts';
+import { assignIds, buildTree, callEdges, hubs, prune, selectEdges, type GEdge, type GNode } from './tree.ts';
 
 export { replaceGenerated } from './emit.ts';
 
@@ -105,7 +105,12 @@ export async function generate(repoDir: string, opts: GenOptions = {}): Promise<
   const summary = `${plural(outlines.length, 'source file')}${inPackages(packages)}; ${plural(functions, 'function')} and methods drawn.`;
   tree.root.note = [tree.root.note?.replace(/([^.!?…:])$/, '$1.'), summary].filter(Boolean).join(' ');
 
-  const tour = entryTour(tree.root, tree.packages);
+  const shown = new Set<GNode>();
+  const see = (n: GNode) => (shown.add(n), n.children.forEach(see));
+  see(tree.root);
+  const used = hubs(deps, outlines.length).filter((n) => shown.has(n));
+  const { stops: tour, entries } = startTour(tree.root, tree.packages, used);
+  for (const n of used) n.note = [n.note?.replace(/([^.!?…:)*])$/, '$1.'), `Used by ${n.usedBy} files.`].filter(Boolean).join(' ');
   const base = opts.srcBase === null ? null : resolve(opts.srcBase ?? '.');
   const srcOf = (n: GNode): string | null => {
     if (base === null || !n.path || !['file', 'class', 'type', 'fn'].includes(n.kind)) return null;
@@ -123,7 +128,7 @@ export async function generate(repoDir: string, opts: GenOptions = {}): Promise<
     languages,
     ms: Math.round(performance.now() - t0),
   };
-  return { doc: document(name, rootPkg?.description ?? null, stats, tree.root, tour, world), world, stats };
+  return { doc: document(name, rootPkg?.description ?? null, stats, tree.root, entries, used, world), world, stats };
 }
 
 async function extract(path: string, text: string): Promise<FileOutline> {
@@ -158,8 +163,8 @@ function headerComment(text: string): string | null {
 
 const ENTRY = ['main', 'cli', 'server', 'app', 'index', '__main__', 'lib', 'mod'];
 
-/** One stop per package at its most likely entry point (main/cli/server/app/index at the package root). */
-function entryTour(root: GNode, packages: GNode[]): TourStop[] {
+/** The whole, then one stop per package at its most likely entry point (main/cli/server/app/index at the package root), then the most used files. */
+function startTour(root: GNode, packages: GNode[], used: GNode[]): { stops: TourStop[]; entries: TourStop[] } {
   const stem = (n: GNode) => n.name.replace(/\.[^.]+$/, '');
   const pick = (pkg: GNode): GNode | null => {
     const near = [...pkg.children, ...pkg.children.filter((c) => c.kind === 'module' && /^(src|cmd|bin|app)(\/|$)/.test(c.name)).flatMap((c) => c.children)];
@@ -170,23 +175,30 @@ function entryTour(root: GNode, packages: GNode[]): TourStop[] {
     }
     return null;
   };
-  const stops: TourStop[] = [{ node: root, caption: `**${root.label}** — zoom in to see packages, then files, classes and functions.`, title: root.label }];
+  const whole: TourStop = { node: root, caption: `**${root.label}** as a whole. Zoom in to see its parts, then files, classes and functions.`, title: root.label };
+  const entries: TourStop[] = [];
   for (const pkg of packages.length ? packages : [root]) {
     const f = pick(pkg);
     if (!f) continue;
     const what = f.note ? f.note.replace(/\s*\*\(\d+ more symbols not shown\.\)\*/, '') : 'Entry point.';
-    stops.push({ node: f, caption: `**${pkg.label}** starts in \`${f.label}\`: ${what}`, title: pkg === root ? f.label : `${pkg.label}/${f.label}` });
-    if (stops.length > 15) break;
+    entries.push({ node: f, caption: `**${pkg.label}** starts in \`${f.label}\`: ${what}`, title: pkg === root ? f.label : `${pkg.label}/${f.label}` });
+    if (entries.length > 14) break;
   }
-  return stops.length > 1 ? stops : [];
+  const seen = new Set(entries.map((s) => s.node));
+  const most = used.filter((n) => !seen.has(n)).slice(0, 5).map((n) => ({
+    node: n,
+    caption: `**${n.label}** is one of the most used files: ${n.usedBy} others import it.${n.note ? ` ${n.note.replace(/\s*\*\(\d+ more symbols not shown\.\)\*/, '')}` : ''}`,
+    title: n.label,
+  }));
+  return { stops: entries.length + most.length ? [whole, ...entries, ...most] : [], entries };
 }
 
 const plural = (n: number, w: string) => `${n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}`;
 const inPackages = (n: number) => (n ? ` in ${plural(n, 'package')}` : '');
 
-function document(name: string, description: string | null, s: GenStats, root: GNode, tour: TourStop[], world: string): string {
+function document(name: string, description: string | null, s: GenStats, root: GNode, starts: TourStop[], used: GNode[], world: string): string {
   const langs = s.languages.map(([l, n]) => `${languageName(l)} (${n})`).join(', ');
-  const entries = tour.slice(1).map((t) => `[[${t.node.ref}|${t.title}]]`);
+  const entries = starts.map((t) => `[[${t.node.ref}|${t.title}]]`);
   const prose = [
     `---`,
     `title: ${name} — architecture`,
@@ -204,6 +216,7 @@ function document(name: string, description: string | null, s: GenStats, root: G
       `and calls between functions of the same file; they fold onto whatever is visible.`,
     ``,
     ...(entries.length ? [`${ENTRIES_PREFIX} ${entries.join(', ')}. Press **t** in the diagram for a tour.`, ``] : []),
+    ...(used.length ? [`${HUBS_PREFIX} ${used.map((n) => `[[${n.ref}|${n.label}]] (${n.usedBy})`).join(', ')}. They stand out in amber.`, ``] : []),
     `::: ${name} {id: arch, height: 80}`,
     world,
     `:::`,

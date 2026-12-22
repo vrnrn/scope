@@ -231,7 +231,10 @@ Edges
   Calls between functions of the same file, and between methods of a class.
 
 Tour
-: One stop per package, at its likely entry point.
+: One stop per package, at its likely entry point, then the most used files.
+
+Most used files
+: The files most others import are drawn in amber and listed above the diagram.
 
 Every file, class and function gets `{src: "path/to/file.ts:42"}`, relative to the
 document, so the inspector can show it and VS Code can open it.

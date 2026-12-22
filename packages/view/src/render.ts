@@ -1,6 +1,7 @@
-import { METRICS as M, type Edge, type NodeLayout, type ScopeNode } from '@scope/core';
+import { METRICS as M, type Edge, type NodeLayout, type ScopeNode, type WorldLayout } from '@scope/core';
 import { Space, smoothstep, type Camera, type Xf } from './space.ts';
 import { paintFor, type Theme } from './theme.ts';
+import { Router, type Piece } from './route.ts';
 
 export type Vis = {
   node: number;
@@ -31,6 +32,8 @@ export type FrameState = {
   flow: { from: number; to: number } | null;
   /** ms clock that drives animations */
   time: number;
+  /** top left corner of the view that the breadcrumbs cover: headings make way for them */
+  veil?: { w: number; h: number };
 };
 
 export type FrameResult = {
@@ -48,6 +51,8 @@ type Agg = { a: Vis; b: Vis; edges: Edge[]; folded: boolean; lca: number };
 
 /** An edge ready to stroke, and its label waiting for a free spot. */
 type EdgeDraw = {
+  /** edges with the same number may lie on one another: they share a target or a trunk */
+  lane: number;
   g: Agg;
   pts: number[];
   alpha: number;
@@ -83,34 +88,47 @@ const REF = [8, 20, 100];
  * sizes do not: Apple's system font is about 20% wider per unit at 8 px than at 100 px. For those a string is
  * measured at a few sizes, and widths in between are read off a line in log(size).
  */
+/** names of far-off boxes are drawn at up to this size where they fit, and never smaller than NAME_MIN */
+const NAME_PX = 8.5;
+const NAME_MIN = 6.2;
+
+const PLAIN = /^[\x20-\x7e]*$/;
+
 export class TextCache {
-  private ctx: CanvasRenderingContext2D;
+  /** one per font: switching the font of a context costs more than measuring with it */
+  private pens = new Map<string, CanvasRenderingContext2D>();
   private cache = new Map<string, number[]>();
   private optical = new Map<string, boolean>();
+  private pitches: number[] = [];
+  /** per face, the most a text needs per unit of size: laying out a large world asks this very often */
+  private widest = [0, 1, 2, 3].map(() => new Map<string, number>());
   private theme: Theme;
   constructor(theme: Theme) {
-    // a private context: measuring must never disturb the drawing context's font state
-    const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(1, 1) : document.createElement('canvas');
-    this.ctx = c.getContext('2d') as CanvasRenderingContext2D;
     this.theme = theme;
   }
   setTheme(t: Theme) {
     if (t.font !== this.theme.font || t.mono !== this.theme.mono) {
       this.cache.clear();
       this.optical.clear();
+      this.pitches = [];
+      this.pens.clear();
+      for (const w of this.widest) w.clear();
     }
     this.theme = t;
   }
   private at(px: number, text: string, bold: boolean, mono: boolean): number {
-    this.ctx.font = fontStr(px, bold, mono, this.theme);
-    return this.ctx.measureText(text).width / px;
+    const font = fontStr(px, bold, mono, this.theme);
+    let pen = this.pens.get(font);
+    if (!pen) {
+      // a private context: measuring must never disturb the drawing context's font state
+      const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(1, 1) : document.createElement('canvas');
+      pen = c.getContext('2d') as CanvasRenderingContext2D;
+      pen.font = font;
+      this.pens.set(font, pen);
+    }
+    return pen.measureText(text).width / px;
   }
-  /** Widths per unit of size at each REF size, or a single one for a font that scales linearly. */
-  private units(text: string, bold: boolean, mono: boolean): number[] {
-    const face = (bold ? 'b' : 'r') + (mono ? 'm' : 's');
-    const key = face + text;
-    let u = this.cache.get(key);
-    if (u) return u;
+  private isOptical(face: string, bold: boolean, mono: boolean): boolean {
     let optical = this.optical.get(face);
     if (optical === undefined) {
       const probe = 'Hamburgefonstiv 0123456789';
@@ -118,7 +136,26 @@ export class TextCache {
       optical = Math.abs(this.at(REF[0], probe, bold, mono) - big) > big * 0.02;
       this.optical.set(face, optical);
     }
-    u = optical ? REF.map((px) => this.at(px, text, bold, mono)) : [this.at(REF[2], text, bold, mono)];
+    return optical;
+  }
+  /** Width of one character where all of them are equally wide, else 0. Code is most of a generated map. */
+  private pitch(bold: boolean): number {
+    const k = bold ? 1 : 0;
+    let p = this.pitches[k];
+    if (p === undefined) {
+      const w = (t: string) => Math.max(...REF.map((px) => this.at(px, t, bold, true))) / t.length;
+      p = Math.abs(w('iiiiiiiiii') - w('MMMMMMMMMM')) < 1e-3 && Math.abs(w('(a.b, c) =>') - w('MMMMMMMMMM')) < 1e-3 ? w('MMMMMMMMMM') : 0;
+      this.pitches[k] = p;
+    }
+    return p;
+  }
+  /** Widths per unit of size at each REF size, or a single one for a font that scales linearly. */
+  private units(text: string, bold: boolean, mono: boolean): number[] {
+    const face = (bold ? 'b' : 'r') + (mono ? 'm' : 's');
+    const key = face + text;
+    let u = this.cache.get(key);
+    if (u) return u;
+    u = this.isOptical(face, bold, mono) ? REF.map((px) => this.at(px, text, bold, mono)) : [this.at(REF[2], text, bold, mono)];
     if (this.cache.size > 50000) this.cache.clear();
     this.cache.set(key, u);
     return u;
@@ -129,7 +166,18 @@ export class TextCache {
   }
   /** Width to lay text out with: boxes scale with the zoom, so they must fit the text at its widest. */
   layoutWidth(text: string, size: number, bold: boolean, mono: boolean): number {
-    return size * Math.max(...this.units(text, bold, mono));
+    const widest = this.widest[(bold ? 1 : 0) + (mono ? 2 : 0)];
+    let u = widest.get(text);
+    if (u === undefined) {
+      // a string costs the browser far more to measure the first time than anything else done here
+      const pitch = mono && PLAIN.test(text) ? this.pitch(bold) : 0;
+      const face = (bold ? 'b' : 'r') + (mono ? 'm' : 's');
+      // fonts with optical sizes are at their widest when they are small
+      u = pitch ? pitch * text.length : this.isOptical(face, bold, mono) ? this.at(REF[0], text, bold, mono) : this.at(REF[2], text, bold, mono);
+      if (widest.size > 50000) widest.clear();
+      widest.set(text, u);
+    }
+    return size * u;
   }
 }
 
@@ -296,9 +344,12 @@ export class Renderer {
     const ls = space.layout.nodes;
     const labelPx = M.label * xf.k;
     if (labelPx < 0.9) return;
-    const leg = p === 0 ? 1 : smoothstep(LEG0, LEG1, labelPx);
+    // a container that fills the view shows how its children connect even when they are small
+    const P = ls[p];
+    const big = smoothstep(0.5, 0.75, Math.max((xf.k * P.cw) / W, (xf.k * P.ch) / H)) * smoothstep(3.2, 5, labelPx);
+    const leg = p === 0 ? 1 : Math.max(big, smoothstep(LEG0, LEG1, labelPx));
     // silhouettes are visible before they are legible; fully solid once legible
-    const paint = parentPaint * (0.28 + 0.72 * leg);
+    const paint = parentPaint * (0.5 + 0.5 * leg);
     const alpha = leg * (res.byNode.get(p)?.alpha ?? 1);
 
     for (const c of ns[p].children) {
@@ -366,23 +417,28 @@ export class Renderer {
     // text
     const pad = M.pad * k;
     const lpx = M.label * k;
-    const textA = smoothstep(4.5, 7, lpx);
     const mono = n.style.mono;
+    // names stay readable a good while longer than the rest: they grow into the room their box has
+    const px = this.namePx(n, L, w, k);
+    // all the boxes of a container name themselves at the same moment
+    const textA = L.container ? smoothstep(3, 4.2, lpx) : smoothstep(4.2, 5.6, lpx);
     if (textA > 0.01) {
       const base = ctx.globalAlpha;
       if (L.container) {
         // sticky header label: stays on screen while the box is huge
         const lw = this.text.width(n.label, lpx, true, mono);
         const kindLabel = n.kind === 'box' || n.kind === 'group' ? '' : n.kind.toUpperCase();
-        const lx = x + pad;
+        const lx = x + Math.max(pad, Math.min(5, w * 0.06));
         const ly = y + pad;
         const W = this.space.vw;
-        const cap = Math.min(lpx, 46);
-        ctx.globalAlpha = base * textA;
+        const cap = Math.min(px, 46);
+        const veil = st.veil;
+        const clear = veil && lx < veil.w && ly < veil.h && ly + L.headerH * k - pad > 0 ? smoothstep(-8, 3, Math.max(lx - veil.w, ly - veil.h)) : 1;
+        ctx.globalAlpha = base * textA * clear;
         ctx.fillStyle = theme.text;
         ctx.textBaseline = 'top';
         ctx.font = fontStr(cap, true, mono, theme);
-        ctx.fillText(n.label, lx, ly + (lpx - cap) * 0.2);
+        ctx.fillText(this.fitName(n.label, cap, mono, px > lpx ? x + w - lx - 3 : Infinity), lx, px > lpx ? y + Math.max(2, (L.headerH * k - px) / 2) : ly + (lpx - cap) * 0.2);
         if (kindLabel && lpx > 9) {
           const kpx = Math.min(8.5 * k, 15);
           ctx.font = fontStr(kpx, true, false, theme);
@@ -399,21 +455,33 @@ export class Renderer {
           ctx.globalAlpha = base * textA;
           this.badge(status, lx + Math.min(lw, this.text.width(n.label, cap, true, mono)) + 10, ly + (lpx - cap) * 0.2 + cap * 0.12, Math.min(8 * k, 13));
         }
-        if (L.noteLines.length) this.drawNote(L.noteLines, x + pad, y + pad + lpx * M.labelLH + 4 * k, k, base);
+        if (L.noteLines.length) this.drawNote(L.noteLines, x + pad, y + pad + lpx * M.labelLH + 4 * k, k, base * clear);
       } else {
         const hasDetail = L.noteLines.length > 0 || !!L.sig;
         ctx.globalAlpha = base * textA;
         ctx.fillStyle = theme.text;
         ctx.textBaseline = 'top';
-        ctx.font = fontStr(lpx, true, mono, theme);
-        const lh = lpx * M.labelLH;
-        let ty = hasDetail ? y + pad : y + (h - L.labelLines.length * lh) / 2 + (lh - lpx) / 2;
-        if (n.style.shape === 'cylinder' && !hasDetail) ty += 5 * k;
+        ctx.font = fontStr(px, true, mono, theme);
+        const lh = px * M.labelLH;
+        const left = Math.max(pad, Math.min(5, w * 0.06));
+        // centred while it stands alone; it moves up as the detail below it becomes readable
+        const detail = L.sig ? smoothstep(4.5, 6.5, M.sig * k) : L.noteLines.length ? smoothstep(4.6, 6.8, M.note * k) : 0;
+        const lip = n.style.shape === 'cylinder' ? 5 * k : 0;
+        const mid = y + (h - L.labelLines.length * lh) / 2 + (lh - px) / 2 + lip;
+        let ty = mid + (y + pad - mid) * detail;
+        const first = ty;
+        // a name drawn larger than its box allows for leaves no room for the figure beside it
+        const icon = n.style.shape === 'person' && (px <= lpx || this.text.width(L.labelLines[0], px, true, mono) + px * 1.05 < w - 5) ? px * 1.05 : 0;
+        let iconX = Infinity;
         for (const line of L.labelLines) {
-          const lw = this.text.width(line, lpx, true, mono);
-          const tx = hasDetail ? x + pad + (n.style.shape === 'person' ? 14 * k : 0) : x + (w - lw) / 2;
-          ctx.fillText(line, tx, ty);
-          if (status === 'deprecated') ctx.fillRect(tx, ty + lpx * 0.55, lw, Math.max(1, lpx * 0.08));
+          const name = this.fitName(line, px, mono, px > lpx ? w - 5 : Infinity);
+          const lw = Math.min(this.text.width(line, px, true, mono), name === line ? Infinity : w - 5);
+          const own = x + left + icon;
+          const middle = x + (w - lw + icon) / 2;
+          const tx = middle + (own - middle) * detail;
+          iconX = Math.min(iconX, tx - icon);
+          ctx.fillText(name, tx, ty);
+          if (status === 'deprecated') ctx.fillRect(tx, ty + px * 0.55, lw, Math.max(1, px * 0.08));
           ty += lh;
         }
         if (status && lpx > 9) {
@@ -424,7 +492,7 @@ export class Renderer {
           ctx.globalAlpha = base * textA;
           ctx.fillStyle = theme.text;
         }
-        if (n.style.shape === 'person') this.personGlyph(x + pad, hasDetail ? y + pad + lpx * 0.15 : y + h / 2 - lpx * 0.42, lpx * 0.7, paint.accent);
+        if (icon) this.personGlyph(iconX, first + px * 0.15, px * 0.7, paint.accent);
         if (L.sig) {
           const spx = M.sig * k;
           if (spx > 4.5) {
@@ -439,6 +507,23 @@ export class Renderer {
       }
     }
     ctx.globalAlpha = 1;
+  }
+
+  /** The size a box's name is drawn at: its own, or up to a readable one where the box has the room. */
+  private namePx(n: ScopeNode, L: NodeLayout, w: number, k: number): number {
+    const own = M.label * k;
+    if (own >= NAME_PX) return own;
+    let unit = 0;
+    for (const line of L.labelLines) unit = Math.max(unit, this.text.width(line, NAME_PX, true, n.style.mono) / NAME_PX);
+    const room = L.container ? L.headerH * k * 0.72 : (L.h * k * 0.8) / (L.labelLines.length * M.labelLH);
+    return Math.max(own, NAME_MIN, Math.min(NAME_PX, room, (w - 6) / Math.max(unit, 0.1)));
+  }
+
+  private fitName(name: string, px: number, mono: boolean, room: number): string {
+    if (this.text.width(name, px, true, mono) <= room) return name;
+    let cut = name.length - 1;
+    while (cut > 1 && this.text.width(name.slice(0, cut) + '…', px, true, mono) > room) cut--;
+    return name.slice(0, cut) + '…';
   }
 
   /** Notes are drawn small and fade in as they become readable. */
@@ -560,6 +645,11 @@ export class Renderer {
 
   // ------------------------------------------------------------------ edges
 
+  private router!: Router;
+  private routerFor: WorldLayout | null = null;
+  /** the way of every edge drawn so far, in the units of the containers it passes */
+  private ways = new Map<string, Piece[] | null>();
+
   private visibleEndpoint(n: number, res: FrameResult): Vis | null {
     const ns = this.space.world.nodes;
     while (n > 0) {
@@ -642,6 +732,7 @@ export class Renderer {
       const path = this.pathFor(g, res);
       out.push({
         g,
+        lane: 0,
         pts: path.pts,
         anchors: path.anchors,
         alpha,
@@ -660,7 +751,9 @@ export class Renderer {
     for (const d of out) d.pts = roundedPolyline(d.pts);
     for (const key of this.fade.keys()) if (!seen.has(key)) this.fade.delete(key);
     // receding edges first, highlights on top
-    out.sort((x, y) => Number(x.hl) - Number(y.hl) || x.alpha - y.alpha);
+    // (and dashes below whole lines, which would otherwise look striped where they share a trunk)
+    const dashed = (d: EdgeDraw) => Number(d.g.edges[0].arrow === '~>');
+    out.sort((x, y) => Number(x.hl) - Number(y.hl) || dashed(y) - dashed(x) || x.alpha - y.alpha);
     res.edgesDrawn = out.length;
     return out;
   }
@@ -804,7 +897,21 @@ export class Renderer {
     const moves: [number[], number, number][] = [];
     const boxes = res.vis.filter((v) => !v.off && v.paint > 0.05 && v.w > 6);
     const ls = this.space.layout.nodes;
-    for (const d of items) d.pts = straighten(d.pts);
+    // a few edges that travel together lie side by side; more than that are one trunk that branches
+    const bundles = new Map<string, EdgeDraw[]>();
+    for (const d of items) {
+      d.pts = straighten(d.pts);
+      const { a, b, lca } = d.g;
+      const via = `${this.childToward(lca, a.node)}>${this.childToward(lca, b.node)}`;
+      const list = bundles.get(via);
+      if (list) list.push(d);
+      else bundles.set(via, [d]);
+    }
+    let trunk = 0;
+    for (const list of bundles.values()) {
+      trunk--;
+      for (const d of list) d.lane = list.length > 3 ? trunk : d.g.b.node;
+    }
     for (const axis of [0, 1]) {
       // axis 1: horizontal runs, which share a y; axis 0: vertical runs, which share an x
       const o = 1 - axis;
@@ -834,7 +941,7 @@ export class Renderer {
           const from = row[p].s;
           p = q;
           // edges to one and the same place may stay together
-          const keys = [...new Set(group.map((r) => r.d.g.b.node))];
+          const keys = [...new Set(group.map((r) => r.d.lane))];
           if (keys.length < 2 || group.every((r) => r.d.g.a === group[0].d.g.a)) continue;
           const at = group[0].at;
           let before = 40;
@@ -859,15 +966,15 @@ export class Renderer {
           const room = Math.min(before, after) * 0.5;
           const order = keys
             .map((k) => {
-              const rs = group.filter((r) => r.d.g.b.node === k);
+              const rs = group.filter((r) => r.d.lane === k);
               return { k, side: rs.reduce((t, r) => t + r.side, 0) / rs.length, len: Math.max(...rs.map((r) => r.e - r.s)) };
             })
             // lanes that lead up go above those that lead down; the shorter of two nested ones stays inside
             .sort((x, y) => x.side - y.side || (x.side < 0 ? x.len - y.len : y.len - x.len) || x.k - y.k);
-          const step = Math.min(5, (2 * room) / (order.length - 1));
+          const step = Math.min(9, (2 * room) / (order.length - 1));
           order.forEach(({ k }, n) => {
             const shift = (n - (order.length - 1) / 2) * step;
-            for (const r of group) if (r.d.g.b.node === k) moves.push([r.d.pts, r.i + axis, r.at + shift]);
+            for (const r of group) if (r.d.lane === k) moves.push([r.d.pts, r.i + axis, r.at + shift]);
           });
         }
       }
@@ -878,157 +985,59 @@ export class Renderer {
   /**
    * Edge geometry in screen space. Between containers, an edge follows the corridor the layout
    * reserved for that pair of containers (so related edges bundle and unrelated boxes are not
-   * crossed), then drops to its endpoint inside each container.
+   * crossed), then takes the free lanes to its endpoint inside each container. The way is worked
+   * out once, in the units of the containers it passes, so it holds still under any camera.
    */
   private pathFor(g: Agg, res: FrameResult): { pts: number[]; anchors: number[] } {
-    const { a, b, lca } = g;
+    const key = `${g.a.node}>${g.b.node}`;
+    if (this.routerFor !== this.space.layout) {
+      this.routerFor = this.space.layout;
+      this.router = new Router(this.space.world, this.space.layout);
+      this.ways.clear();
+    }
+    let way = this.ways.get(key);
+    if (way === undefined) this.ways.set(key, (way = this.plan(g)));
+    const pts: number[] = [];
+    const anchors: number[] = [];
+    for (const { node, pts: q } of way ?? []) {
+      const xf = res.byNode.get(node)?.xf;
+      if (!xf) return { pts: this.elbow(g.a, g.b), anchors: [] };
+      for (let i = 0; i < q.length; i += 2) pts.push(xf.k * q[i] + xf.tx, xf.k * q[i + 1] + xf.ty);
+    }
+    if (!way) return { pts: this.elbow(g.a, g.b), anchors };
+    // the label belongs on the lane that leads to the endpoint: shared corridors carry many edges
+    const mid = (w: Piece, i: number) => {
+      const xf = res.byNode.get(w.node)!.xf;
+      if (i >= 0 && i + 3 < w.pts.length) anchors.push((xf.k * (w.pts[i] + w.pts[i + 2])) / 2 + xf.tx, (xf.k * (w.pts[i + 1] + w.pts[i + 3])) / 2 + xf.ty);
+    };
+    const last = way[way.length - 1];
+    if (last.node !== g.lca) mid(last, Math.max(0, last.pts.length - 6));
+    if (way[0].node !== g.lca) mid(way[0], way[0].pts.length > 4 ? 2 : 0);
+    return { pts: dedupe(pts), anchors };
+  }
+
+  private plan({ a, b, lca }: Agg): Piece[] | null {
     const ca = this.childToward(lca, a.node);
     const cb = this.childToward(lca, b.node);
     const routes = this.space.layout.routes.get(lca);
-    const xf = res.byNode.get(lca)?.xf;
-    let r = routes?.find((r) => r.from === ca && r.to === cb);
-    let rev = false;
-    if (!r && routes) {
-      r = routes.find((r) => r.from === cb && r.to === ca);
-      rev = !!r;
+    let r = routes?.find((r) => r.from === ca && r.to === cb)?.pts;
+    if (!r) {
+      const back = routes?.find((r) => r.from === cb && r.to === ca)?.pts;
+      r = back ? reverse(back) : (this.router.between(lca, ca, cb) ?? undefined);
     }
-    if (!r || !xf) return { pts: this.elbow(a, b), anchors: [] };
-    let P: number[] = [];
-    for (let i = 0; i < r.pts.length; i += 2) P.push(xf.k * r.pts[i] + xf.tx, xf.k * r.pts[i + 1] + xf.ty);
-    if (rev) {
-      const Q: number[] = [];
-      for (let i = P.length - 2; i >= 0; i -= 2) Q.push(P[i], P[i + 1]);
-      P = Q;
-    }
-    const n = P.length;
-    if (a.node === ca && b.node === cb) return { pts: P, anchors: [] };
-    const anchors: number[] = [];
-    // the label belongs on the lane that leads to the endpoint: shared corridors carry many edges
-    const laneMid = (d: number[], from: [number, number]) => {
-      const m = d.length;
-      if (m < 4) return;
-      const ax = m >= 6 ? d[m - 6] : from[0];
-      const ay = m >= 6 ? d[m - 5] : from[1];
-      anchors.push((ax + d[m - 4]) / 2, (ay + d[m - 3]) / 2);
-    };
-    if (b.node !== cb) {
-      const d = this.dropInto(cb, b, P[n - 2], P[n - 1], res);
-      laneMid(d.pts, [P[n - 2], P[n - 1]]);
-      P.push(...d.pts);
-    }
+    if (!r) return null;
+    const out: Piece[] = [{ node: lca, pts: r }];
     if (a.node !== ca) {
-      const d = this.dropInto(ca, a, P[0], P[1], res);
-      laneMid(d.pts, [P[0], P[1]]);
-      const Q: number[] = [];
-      for (let i = d.pts.length - 2; i >= 0; i -= 2) Q.push(d.pts[i], d.pts[i + 1]);
-      P = [...Q, ...P];
+      const w = this.router.into(ca, r[0], r[1], a.node);
+      if (!w) return null;
+      out.unshift(...w.reverse().map((p) => ({ node: p.node, pts: reverse(p.pts) })));
     }
-    return { pts: dedupe(P), anchors };
-  }
-
-  /**
-   * From point (ex, ey) on container `c`'s border to its descendant `t`, avoiding the boxes inside `c`:
-   * step into the margin, run along it to a free lane between rows or columns, follow the lane to the
-   * child that holds `t`, then drop straight onto `t`. Returns points after (ex, ey), ending on `t`.
-   */
-  private dropInto(c: number, t: Vis, ex: number, ey: number, res: FrameResult, depth = 0): { pts: number[]; vertical: boolean } {
-    const C = res.byNode.get(c);
-    const U = res.byNode.get(this.childToward(c, t.node));
-    const direct = () => {
-      // no free lane: still square, entering t from the side that faces us
-      const p = portToward(t, ex, ey);
-      return { pts: p[2] ? [ex, (ey + p[1]) / 2, p[0], (ey + p[1]) / 2, p[0], p[1]] : [(ex + p[0]) / 2, ey, (ex + p[0]) / 2, p[1], p[0], p[1]], vertical: p[2] };
-    };
-    if (!C || !U) return direct();
-    const sibs: Vis[] = [];
-    for (const k of this.space.world.nodes[c].children) {
-      const v = res.byNode.get(k);
-      if (v) sibs.push(v);
+    if (b.node !== cb) {
+      const w = this.router.into(cb, r[r.length - 2], r[r.length - 1], b.node);
+      if (!w) return null;
+      out.push(...w);
     }
-    let x0 = Infinity;
-    let y0 = Infinity;
-    let x1 = -Infinity;
-    let y1 = -Infinity;
-    for (const v of sibs) {
-      x0 = Math.min(x0, v.x);
-      y0 = Math.min(y0, v.y);
-      x1 = Math.max(x1, v.x + v.w);
-      y1 = Math.max(y1, v.y + v.h);
-    }
-    const top = C.y + this.space.layout.nodes[c].headerH * C.k;
-    const mL = (C.x + x0) / 2;
-    const mR = (x1 + C.x + C.w) / 2;
-    const mT = (Math.min(top, y0) + y0) / 2;
-    const mB = (y1 + C.y + C.h) / 2;
-    const side = Math.abs(ex - C.x) < 2 ? 'L' : Math.abs(ex - C.x - C.w) < 2 ? 'R' : Math.abs(ey - C.y) < 2 ? 'T' : Math.abs(ey - C.y - C.h) < 2 ? 'B' : null;
-    if (!side) return direct();
-    const others = sibs.filter((v) => v !== U);
-    const blocked = (x: number, y: number, w: number, h: number) => others.some((v) => x < v.x + v.w && x + w > v.x && y < v.y + v.h && y + h > v.y);
-
-    type Cand = { pts: number[]; vertical: boolean; len: number };
-    const cands: Cand[] = [];
-    const len = (pts: number[]) => {
-      let l = 0;
-      let px = ex;
-      let py = ey;
-      for (let i = 0; i < pts.length; i += 2) {
-        l += Math.abs(pts[i] - px) + Math.abs(pts[i + 1] - py);
-        px = pts[i];
-        py = pts[i + 1];
-      }
-      return l;
-    };
-    const push = (pts: number[], vertical: boolean) => cands.push({ pts, vertical, len: len(pts) });
-    const ucx = U.x + U.w / 2;
-    const ucy = U.y + U.h / 2;
-    if (side === 'L' || side === 'R') {
-      const mx = side === 'L' ? mL : mR;
-      // straight in from the side when nothing stands between the margin and U
-      const gx0 = side === 'L' ? mx : U.x + U.w;
-      const gx1 = side === 'L' ? U.x : mx;
-      // (a zero-width margin counts: U then sits flush against the side, which is as straight as it gets)
-      if (gx1 > gx0 - 1 && !blocked(gx0, U.y + U.h * 0.3, Math.max(0, gx1 - gx0), U.h * 0.4))
-        push([mx, ey, mx, ucy, side === 'L' ? U.x : U.x + U.w, ucy], false);
-      // or along the first free lane above / below U, past every box the lane would cross
-      const xa = Math.min(mx, ucx);
-      const xb = Math.max(mx, ucx);
-      for (const dir of [-1, 1]) {
-        const ly = freeLane(others, dir, dir < 0 ? U.y : U.y + U.h, xa, xb, dir < 0 ? mT : mB, true);
-        if (ly === null) continue;
-        const edgeY = dir < 0 ? U.y : U.y + U.h;
-        if (blocked(ucx - 0.5, Math.min(ly, edgeY), 1, Math.abs(edgeY - ly))) continue;
-        push([mx, ey, mx, ly, ucx, ly, ucx, edgeY], true);
-      }
-    } else {
-      const my = side === 'T' ? mT : mB;
-      const gy0 = side === 'T' ? my : U.y + U.h;
-      const gy1 = side === 'T' ? U.y : my;
-      if (gy1 > gy0 - 1 && !blocked(U.x + U.w * 0.3, gy0, U.w * 0.4, Math.max(0, gy1 - gy0)))
-        push([ex, my, ucx, my, ucx, side === 'T' ? U.y : U.y + U.h], true);
-      const ya = Math.min(my, ucy);
-      const yb = Math.max(my, ucy);
-      for (const dir of [-1, 1]) {
-        const lx = freeLane(others, dir, dir < 0 ? U.x : U.x + U.w, ya, yb, dir < 0 ? mL : mR, false);
-        if (lx === null) continue;
-        const edgeX = dir < 0 ? U.x : U.x + U.w;
-        if (blocked(Math.min(lx, edgeX), ucy - 0.5, Math.abs(edgeX - lx), 1)) continue;
-        push([ex, my, lx, my, lx, ucy, edgeX, ucy], false);
-      }
-    }
-    if (!cands.length) return direct();
-    // equal-length lanes (a box with free lanes on both sides) must not trade places as the
-    // camera moves: only a clearly shorter route beats one found earlier
-    const eps = 0.5 + 1e-3 * (C.w + C.h);
-    let best = cands[0];
-    for (const c of cands) if (c.len < best.len - eps) best = c;
-    if (U !== t && depth < 48) {
-      // deeper endpoint: the same again, one container down, until we reach it
-      const n = best.pts.length;
-      const inner = this.dropInto(U.node, t, best.pts[n - 2], best.pts[n - 1], res, depth + 1);
-      best.pts.push(...inner.pts);
-      best.vertical = inner.vertical;
-    }
-    return best;
+    return out;
   }
 
   private childToward(top: number, n: number): number {
@@ -1105,11 +1114,31 @@ export class Renderer {
     }
     ctx.font = fontStr(11, true, false, theme);
     ctx.textBaseline = 'middle';
+    const taken: number[][] = [];
+    const shown: typeof out = [];
     for (const o of out.slice(0, 10)) {
       const tw = ctx.measureText(o.label).width;
       const bw = tw + 22;
-      const bx = clamp(o.x - bw / 2, 6, W - bw - 6);
-      const by = clamp(o.y - 10, 6, H - 26);
+      let bx = clamp(o.x - bw / 2, 6, W - bw - 6);
+      let by = clamp(o.y - 10, 6, H - 26);
+      if (st.veil && bx < st.veil.w && by < st.veil.h) by = st.veil.h; // not under the breadcrumbs
+      // one that would cover another moves on along its side of the view, whichever way is shorter
+      const hit = (x: number, y: number) => taken.find((t) => x < t[0] + t[2] + 4 && x + bw + 4 > t[0] && y < t[1] + 24 && y + 24 > t[1]);
+      const upright = o.x <= 27 || o.x >= W - 27;
+      const spots = [-1, 1].map((dir) => {
+        let x = bx;
+        let y = by;
+        for (let t = hit(x, y), n = 0; t && n < 12; t = hit(x, y), n++) {
+          if (upright) y = dir < 0 ? t[1] - 24 : t[1] + 24;
+          else x = dir < 0 ? t[0] - bw - 5 : t[0] + t[2] + 5;
+        }
+        return { x, y, ok: x >= 6 && x + bw <= W - 6 && y >= 6 && y <= H - 26, d: Math.abs(x - bx) + Math.abs(y - by) };
+      });
+      const spot = spots.filter((s) => s.ok).sort((p, q) => p.d - q.d)[0];
+      if (!spot) continue;
+      bx = spot.x;
+      by = spot.y;
+      taken.push([bx, by, bw]);
       ctx.globalAlpha = 0.95;
       ctx.fillStyle = theme.edgeLabelBg;
       ctx.strokeStyle = theme.focus;
@@ -1135,9 +1164,10 @@ export class Renderer {
       o.x = bx;
       o.y = by;
       (o as { w?: number }).w = bw;
+      shown.push(o);
     }
     ctx.globalAlpha = 1;
-    res.offscreenTargets = out.slice(0, 10);
+    res.offscreenTargets = shown;
   }
 }
 
@@ -1180,30 +1210,10 @@ function roundedPolyline(P: number[]): number[] {
   return out;
 }
 
-/**
- * A free lane next to a box: starting at `from` and moving in `dir` (−1 up/left, +1 down/right),
- * skip past every box that overlaps the lane's span [a, b], and return the middle of the first gap
- * (bounded by `limit`, the container margin). `horizontal` lanes run along x; otherwise along y.
- */
-function freeLane(boxes: Vis[], dir: number, from: number, a: number, b: number, limit: number, horizontal: boolean): number | null {
-  const lo = (v: Vis) => (horizontal ? v.y : v.x);
-  const hi = (v: Vis) => (horizontal ? v.y + v.h : v.x + v.w);
-  const inSpan = boxes.filter((v) => (horizontal ? v.x < b && v.x + v.w > a : v.y < b && v.y + v.h > a));
-  let edge = from;
-  for (let guard = 0; guard < 64; guard++) {
-    // boxes the lane would currently cut through
-    const cut = inSpan.filter((v) => (dir > 0 ? lo(v) < edge + 4 && hi(v) > edge : hi(v) > edge - 4 && lo(v) < edge));
-    if (!cut.length) break;
-    edge = dir > 0 ? Math.max(...cut.map(hi)) : Math.min(...cut.map(lo));
-  }
-  let next = limit;
-  for (const v of inSpan) {
-    if (dir > 0 && lo(v) >= edge) next = Math.min(next, lo(v));
-    if (dir < 0 && hi(v) <= edge) next = Math.max(next, hi(v));
-  }
-  // a gap only a hair wide is not a lane: whether rounding opens it would change with every pan
-  if (dir > 0 ? next - edge < 6 : edge - next < 6) return null;
-  return (edge + next) / 2;
+function reverse(P: number[]): number[] {
+  const Q: number[] = [];
+  for (let i = P.length - 2; i >= 0; i -= 2) Q.push(P[i], P[i + 1]);
+  return Q;
 }
 
 /** Join runs that continue in the same direction, so that each straight stretch is one segment. */
@@ -1270,16 +1280,6 @@ class RectIndex {
     });
     return hit;
   }
-}
-
-/** The point on a box's border that faces (tx, ty), and whether the edge leaves it vertically. */
-function portToward(v: Vis, tx: number, ty: number): [number, number, boolean] {
-  const cx = v.x + v.w / 2;
-  const cy = v.y + v.h / 2;
-  const dx = tx - cx;
-  const dy = ty - cy;
-  if (Math.abs(dy) / v.h >= Math.abs(dx) / v.w) return [clamp(tx, v.x + v.w * 0.2, v.x + v.w * 0.8), dy > 0 ? v.y + v.h : v.y, true];
-  return [dx > 0 ? v.x + v.w : v.x, clamp(ty, v.y + v.h * 0.2, v.y + v.h * 0.8), false];
 }
 
 /** Point at parameter t (0..1, by segment) along a cubic path. */

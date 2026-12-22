@@ -4,14 +4,14 @@ import { DOC_CSS } from './doc-css.ts';
 export const VIEWER_CSS = /* css */ `
 .scope-viewer {
   --scope-chrome: rgba(255,255,255,.88); --scope-chrome-line: rgba(0,0,0,.08);
-  --vfg: var(--vfg); --vmuted: var(--vmuted); color: var(--vfg);
+  --vfg: #1d2026; --vmuted: #6b7280; color: var(--vfg);
   position: relative; overflow: hidden; border-radius: 14px; outline: none; cursor: grab;
   background: var(--scope-bg, transparent); box-shadow: 0 0 0 1px var(--scope-line, rgba(0,0,0,.08));
   touch-action: none; user-select: none; -webkit-user-select: none; min-height: 200px;
   font-family: var(--scope-font, system-ui);
 }
 .scope-viewer.scope-dark { --scope-chrome: rgba(24,26,30,.88); --scope-chrome-line: rgba(255,255,255,.1);
-  --vfg: var(--vfg); --vmuted: var(--vmuted); }
+  --vfg: #e8e9ec; --vmuted: #9aa1ad; }
 .scope-viewer.gentle:not(.focused, :fullscreen) { touch-action: pan-y; }
 .scope-viewer.focused { box-shadow: 0 0 0 1.5px var(--scope-accent, #2563eb); }
 .scope-viewer:fullscreen { border-radius: 0; }
@@ -118,6 +118,14 @@ export const VIEWER_CSS = /* css */ `
   transition: .18s; max-width: calc(100% - 40px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--vfg); }
 .scope-toast.on { opacity: 1; transform: translate(-50%, 0); }
 @container (max-width: 560px) { .scope-hint { bottom: 52px; } .scope-inspector { top: auto; bottom: 52px; max-height: 46%; } }
+@media (pointer: coarse) {
+  .scope-controls button { width: 40px; height: 38px; font-size: 17px; }
+  .scope-crumbs button { padding: 7px 8px; }
+  .scope-tour > button { width: 38px; height: 40px; }
+  .scope-tour { bottom: 62px; }
+  .scope-search input { font-size: 16px; } /* below 16 px an iPhone zooms the page in */
+}
+@media (pointer: coarse) { @container (max-width: 560px) { .scope-hint, .scope-inspector { bottom: 62px; } } }
 .scope-viewer { container-type: size; }
 `;
 

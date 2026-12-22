@@ -69,6 +69,7 @@ export class WorldViewer {
   private tourBtn: HTMLButtonElement | null = null;
   focused = false;
   private disposed = false;
+  private tall = false;
   private mq: MediaQueryList | null = null;
 
   constructor(el: HTMLElement, world: World, opts: ViewerOptions = {}) {
@@ -149,22 +150,15 @@ export class WorldViewer {
     const prevPath = !initial && this.world ? this.world.nodes[this.cam.anchor]?.path : null;
     const prevCam = { ...this.cam };
     this.world = world;
-    this.layout = layoutWorld(world, this.measurer());
-    const space = new Space(world, this.layout);
-    if (this.space) {
-      space.vw = this.space.vw;
-      space.vh = this.space.vh;
-    }
-    this.space = space;
-    if (this.renderer) this.renderer.setSpace(space);
-    else this.renderer = new Renderer(this.ctx, space, this.theme, this.textCache);
+    if (initial) this.tall = this.isTall(this.el.getBoundingClientRect());
+    const space = this.arrange();
     if (initial) {
       this.resize();
-      this.cam = space.fitCamera(this.homeNode());
+      this.cam = this.homeCam();
     } else {
       const same = prevPath !== null ? world.nodes.findIndex((n) => n.path === prevPath) : -1;
       if (same >= 0) this.cam = space.reroot({ ...prevCam, anchor: same });
-      else this.cam = space.fitCamera(this.homeNode());
+      else this.cam = this.homeCam();
     }
     this.state.selected = -1;
     this.state.hover = -1;
@@ -177,6 +171,22 @@ export class WorldViewer {
     this.invalidate();
   }
 
+  /** Lay the world out for the shape of the view. */
+  private arrange(): Space {
+    this.layout = layoutWorld(this.world, this.measurer(), { tall: this.tall });
+    const space = new Space(this.world, this.layout);
+    if (this.space) {
+      space.vw = this.space.vw;
+      space.vh = this.space.vh;
+    }
+    this.space = space;
+    if (this.renderer) this.renderer.setSpace(space);
+    else this.renderer = new Renderer(this.ctx, space, this.theme, this.textCache);
+    return space;
+  }
+
+  private isTall = (r: { width: number; height: number }) => r.width > 1 && r.width < 560 && r.height > r.width * 0.9;
+
   private resize() {
     const r = this.el.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
@@ -184,7 +194,7 @@ export class WorldViewer {
     const h = Math.max(1, Math.round(r.height));
     const fresh = this.space.vw <= 1;
     // an untouched overview stays fitted when the window changes; a view you moved to is left alone
-    const at = fresh ? null : this.space.fitCamera(this.homeNode());
+    const at = fresh ? null : this.homeCam();
     const home = !!at && !this.flight && at.anchor === this.cam.anchor && Math.abs(at.z / this.cam.z - 1) < 1e-6 && Math.abs(at.cx - this.cam.cx) + Math.abs(at.cy - this.cam.cy) < 1e-6 * (Math.abs(at.cx) + 1);
     this.canvas.width = Math.round(w * dpr);
     this.canvas.height = Math.round(h * dpr);
@@ -193,7 +203,15 @@ export class WorldViewer {
     this.space.vw = w;
     this.space.vh = h;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if ((fresh || home) && w > 1) this.cam = this.space.fitCamera(this.homeNode());
+    if (w > 1 && this.isTall(r) !== this.tall) {
+      // turning a phone: the same place, in the arrangement that suits the new shape
+      const at = this.frame?.focus ?? 0;
+      this.tall = !this.tall;
+      this.flight = null;
+      this.arrange();
+      this.cam = home || !at ? this.homeCam() : this.space.fitCamera(at);
+    }
+    if ((fresh || home) && w > 1) this.cam = this.homeCam();
     this.invalidate();
   }
 
@@ -204,6 +222,17 @@ export class WorldViewer {
       if (i >= 0) return i;
     }
     return this.space.home();
+  }
+
+  /** The view a world opens with. A tall one reaches the ends of the view, so it keeps clear of the breadcrumbs and buttons there. */
+  private homeCam(): Camera {
+    const { space } = this;
+    const { vh } = space;
+    const [top, bottom] = this.tall && vh > 320 ? [38, 46] : [0, 0];
+    space.vh = vh - top - bottom;
+    const cam = space.fitCamera(this.homeNode());
+    space.vh = vh;
+    return space.reroot({ ...cam, cy: cam.cy + (bottom - top) / 2 / cam.z });
   }
 
   /** Width over height of what the home view frames. */
@@ -301,7 +330,8 @@ export class WorldViewer {
 
   /** Fly to frame a node, along the optimal zoom-pan path. */
   flyTo(node: number, done?: () => void) {
-    this.flyCam(this.inFreeSpace(() => this.space.fitCamera(node)), done);
+    const home = this.tall && !this.tour && !this.inspector.classList.contains('on') && node === this.homeNode();
+    this.flyCam(home ? this.homeCam() : this.inFreeSpace(() => this.space.fitCamera(node)), done);
   }
 
   /** A camera from `fit`, framed in the part of the view that no open panel covers. */
@@ -460,6 +490,9 @@ export class WorldViewer {
       }
     });
     this.crumbs.replaceChildren(...items.flatMap((el, i) => (i ? [span('›', 'sep'), el] : [el])));
+    const { offsetWidth: w, offsetHeight: h } = this.crumbs;
+    this.state.veil = w ? { w: w + 10, h: h + 10 } : undefined;
+    this.invalidate();
   }
 
   // ---------------------------------------------------------------- search
@@ -555,6 +588,25 @@ export class WorldViewer {
       { passive: false },
     );
 
+    // Safari on a Mac reports a trackpad pinch with events of its own
+    let pinched = 1;
+    const pinch = (e: Event) => {
+      if (this.pointers.size) return e.preventDefault(); // fingers on a screen, handled below
+      const g = e as Event & { scale: number; clientX: number; clientY: number };
+      e.preventDefault();
+      if (e.type === 'gesturestart') {
+        pinched = 1;
+        this.flight = null;
+        this.hideHint();
+        this.hideCard();
+      } else if (e.type === 'gesturechange') {
+        const p = this.local(g);
+        this.zoomAt(p.x, p.y, g.scale / pinched);
+        pinched = g.scale;
+      }
+    };
+    for (const t of ['gesturestart', 'gesturechange', 'gestureend']) el.addEventListener(t, pinch, { passive: false });
+
     el.addEventListener('pointerdown', (e) => {
       if ((e.target as HTMLElement).closest('button,input,a,.scope-tour')) return;
       el.setPointerCapture(e.pointerId);
@@ -568,6 +620,7 @@ export class WorldViewer {
       if (this.pointers.size === 2) {
         const [a, b] = [...this.pointers.values()];
         this.pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+        this.downAt = null; // two fingers are never a tap
       }
       // a finger on a diagram inside a page may be about to scroll the page: a tap is what focuses it
       if (e.pointerType !== 'touch' || this.opts.wheel !== 'gentle') this.setFocused(true);
@@ -598,6 +651,14 @@ export class WorldViewer {
         this.panBy((p.x - prev.x) / 2, (p.y - prev.y) / 2);
         return;
       }
+      // a finger is never quite still: until it has clearly moved, it may still be a tap
+      if (this.downAt) {
+        if (Math.hypot(p.x - this.downAt.x, p.y - this.downAt.y) < slop(e)) {
+          this.pointers.set(e.pointerId, prev);
+          return;
+        }
+        this.downAt = null;
+      }
       const dx = p.x - prev.x;
       const dy = p.y - prev.y;
       const now = performance.now();
@@ -611,13 +672,14 @@ export class WorldViewer {
     const end = (e: PointerEvent) => {
       const p = this.local(e);
       this.pointers.delete(e.pointerId);
+      this.pinchDist = 0;
       if (this.pointers.size > 0) return;
       this.dragging = false;
       el.style.cursor = 'grab';
       if (performance.now() - this.lastMove > 60) this.vel = { x: 0, y: 0 };
       const d = this.downAt;
       this.downAt = null;
-      if (e.type === 'pointerup' && d && Math.hypot(p.x - d.x, p.y - d.y) < 4 && performance.now() - d.t < 500) {
+      if (e.type === 'pointerup' && d && Math.hypot(p.x - d.x, p.y - d.y) < slop(e) && performance.now() - d.t < 500) {
         this.vel = { x: 0, y: 0 };
         this.setFocused(true);
         this.onClick(p.x, p.y);
@@ -1197,3 +1259,6 @@ function edgeSample(arrow: string, color: string): SVGSVGElement {
   if (arrow === '<->') head(2, -1);
   return svg;
 }
+
+/** How far a pointer may move and still be a click or a tap. */
+const slop = (e: PointerEvent) => (e.pointerType === 'touch' ? 9 : 4);

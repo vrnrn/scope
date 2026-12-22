@@ -128,8 +128,8 @@ numbers.
 
 | | |
 |---|---|
-| 13,333 nodes, 3,852 edges | parse ~55 ms, layout ~126 ms |
-| Frame at any zoom | ~1.1 ms average, ~2 ms worst |
+| 13,333 nodes, 3,852 edges | parse ~45 ms, layout and first view ~135 ms |
+| Frame at any zoom | ~1.8 ms average, ~3.5 ms worst |
 | Deepest tested | 41 levels, scale 8.5 × 10⁻¹⁶ |
 
 ## Repository

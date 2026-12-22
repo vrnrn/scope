@@ -77,7 +77,8 @@ Each frame is one walk and five paint passes:
    * `px < 0.9`: interior not visited;
    * children are *silhouettes* until legible: paint alpha
      `0.28 + 0.72·smoothstep(4.5, 9.5, px)`;
-   * text is drawn only once it can be read: labels fade in over 4.5–7 px,
+   * text is drawn only once it can be read: names fade in over 3–5.6 px,
+     drawn at 8.5 px or as large as their box allows, all siblings together,
      notes (5/14 of the label size) over 4.6–6.8 px. Nothing is greeked:
      **zooming in is how you read deeper**, and what you cannot read yet is
      not on screen as noise.
@@ -92,11 +93,15 @@ Each frame is one walk and five paint passes:
      that level, so the corridor exists and avoids the other boxes there).
      The layout plans it square: the edge runs straight along the flow and
      turns only in the gaps between ranks, where it has a lane of its own
-     (`assignLanes`; a gap grows with its lanes). Inside each container it steps into
-     the margin, runs to the nearest *free lane* between rows or columns
-     (found by skipping past every box the lane would cut), follows it to the
-     child that holds the endpoint, and repeats one container down until it
-     reaches the endpoint, entering from the side that faces it.
+     (`assignLanes`; a gap grows with its lanes). Inside each container
+     `route.ts` finds the way: lanes run down the middle of every gap between
+     children and along the margins, and a shortest path over them, with a
+     price on every turn, leads from the border to the child that holds the
+     endpoint. It repeats one container down until it reaches the endpoint.
+     The search tree of each entry point is kept, and a way is in the units of
+     its containers, so it is worked out once and holds under any camera.
+   * more than three edges between the same two containers are one trunk that
+     branches where they part.
    * where edges to different places still share a stretch inside a container,
      `spreadLines` sets them side by side in the room there is.
    Every segment is horizontal or vertical, and corners are rounded, so the
@@ -120,11 +125,11 @@ and scaled linearly.
 
 | thing                              | number                    |
 |------------------------------------|---------------------------|
-| library (IIFE, min / gzip)         | ~67 KB / ~25 KB           |
-| core (parser + layout, min)        | ~22 KB                    |
-| 13,333 nodes, 3,852 edges: parse   | ~55 ms                    |
-| same: layout + mount               | ~126 ms                   |
-| same: frame time, any zoom         | avg ~1.1 ms, max ~2 ms    |
+| library (IIFE, min / gzip)         | ~168 KB / ~59 KB          |
+| core (parser + layout, min)        | ~41 KB                    |
+| 13,333 nodes, 3,852 edges: parse   | ~45 ms                    |
+| same: layout + mount               | ~135 ms                   |
+| same: frame time, any zoom         | avg ~1.8 ms, max ~3.5 ms  |
 | deepest tested                     | 41 levels, scale 8.5e-16  |
 
 Run `poc/bench.html` to reproduce (`bench()` in the console).

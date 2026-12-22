@@ -4,7 +4,7 @@ import { Renderer, type Vis } from '../src/render.ts';
 import { Space } from '../src/space.ts';
 import { LIGHT } from '../src/theme.ts';
 
-type Line = { a: Vis; b: Vis; segs: number[][] };
+type Line = { a: Vis; b: Vis; lane: number; segs: number[][] };
 export type LineReport = { edges: number; border: string[]; through: string[]; shared: string[]; views: number };
 
 const ctx = new Proxy({} as Record<string, unknown>, {
@@ -13,10 +13,10 @@ const ctx = new Proxy({} as Record<string, unknown>, {
 });
 const text = { layoutWidth: (s: string, px: number) => s.length * px * 0.55, unit: () => 0.55, width: (s: string, px: number) => s.length * px * 0.55 };
 
-export function checkLines(world: World, maxViews = 400): LineReport {
-  const space = new Space(world, layoutWorld(world));
-  space.vw = 1400;
-  space.vh = 900;
+export function checkLines(world: World, maxViews = 400, tall = false): LineReport {
+  const space = new Space(world, layoutWorld(world, undefined, { tall }));
+  space.vw = tall ? 390 : 1400;
+  space.vh = tall ? 760 : 900;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const r = new Renderer(ctx as any, space, LIGHT, text as any) as any;
   const lines: Line[] = [];
@@ -29,7 +29,7 @@ export function checkLines(world: World, maxViews = 400): LineReport {
       segs.push([q[0], q[1], p[i], p[i + 1]]);
       q = [p[i], p[i + 1]];
     }
-    lines.push({ a: d.g.a, b: d.g.b, segs });
+    lines.push({ a: d.g.a, b: d.g.b, lane: d.lane, segs });
   };
   const out: LineReport = { edges: 0, border: [], through: [], shared: [], views: 0 };
   const views = world.nodes.filter((n) => n.children.length > 1).slice(0, maxViews);
@@ -64,6 +64,7 @@ export function checkLines(world: World, maxViews = 400): LineReport {
     for (let i = 0; i < lines.length; i++)
       for (let j = i + 1; j < lines.length; j++) {
         const [l, m] = [lines[i], lines[j]];
+        if (l.lane === m.lane) continue; // one trunk
         if (l.a === m.a || l.b === m.b || l.a === m.b || l.b === m.a) continue;
         const hit = l.segs.some(([ax, ay, bx, by]) =>
           m.segs.some(([cx, cy, dx, dy]) => {

@@ -22,12 +22,14 @@ export function emitWorldBody(root: GNode, deps: GEdge[], calls: GEdge[], tour: 
     let line = `${indent}${n.kind} ${n.id}`;
     if (n.signature) line += n.signature;
     if (n.label !== n.id) line += ` "${label(n.label)}"`;
+    if (n.usedBy) line += ' #hub';
     line += srcAttr(srcOf(n));
     out.push(line);
     if (n.note) for (const l of noteLines(n.note)) out.push(`${indent}  > ${l}`);
     for (const c of n.children) visit(c, indent + '  ');
   };
   visit(root, '');
+  if (hasHub(root)) out.push('', 'style #hub { color: amber }');
   const edges = (title: string, list: GEdge[]) => {
     if (!list.length) return;
     out.push('', `// ${title}`);
@@ -36,7 +38,7 @@ export function emitWorldBody(root: GNode, deps: GEdge[], calls: GEdge[], tour: 
   edges('Dependencies between files (imports)', deps);
   edges('Calls within a file', calls);
   if (tour.length) {
-    out.push('', 'tour entry "Entry points"');
+    out.push('', 'tour entry "Start here"');
     for (const s of tour) out.push(`  ${s.node.ref}  ${s.caption.replace(/\s+/g, ' ')}`);
   }
   out.push(END);
@@ -46,6 +48,9 @@ export function emitWorldBody(root: GNode, deps: GEdge[], calls: GEdge[], tour: 
 /** Prose lines that `scope gen` owns, recognised by how they start. */
 export const SUMMARY_PREFIX = 'This map was generated from the source:';
 export const ENTRIES_PREFIX = 'Entry points:';
+export const HUBS_PREFIX = 'Most used files, by how many others import them:';
+
+const hasHub = (n: GNode): boolean => !!n.usedBy || n.children.some(hasHub);
 
 /**
  * Refresh an existing document: the world block between the markers and the generated summary lines
@@ -58,8 +63,12 @@ export function replaceGenerated(existing: string, fresh: { doc: string; world: 
   if (b < 0 || e < 0) return null;
   const freshLine = (prefix: string) => fresh.doc.split('\n').find((l) => l.startsWith(prefix));
   const prose = (l: string) => {
-    for (const prefix of [SUMMARY_PREFIX, ENTRIES_PREFIX]) if (l.startsWith(prefix)) return freshLine(prefix) ?? l;
+    for (const prefix of [SUMMARY_PREFIX, ENTRIES_PREFIX, HUBS_PREFIX]) if (l.startsWith(prefix)) return freshLine(prefix) ?? l;
     return l;
   };
+  // documents from before this line existed get it below the entry points
+  const hubLine = freshLine(HUBS_PREFIX);
+  const at = Math.max(...[SUMMARY_PREFIX, ENTRIES_PREFIX].map((p) => lines.findIndex((l) => l.startsWith(p))));
+  if (hubLine && at >= 0 && at < b && !lines.some((l) => l.startsWith(HUBS_PREFIX))) return replaceGenerated([...lines.slice(0, at + 1), '', hubLine, ...lines.slice(at + 1)].join('\n'), fresh);
   return [...lines.slice(0, b).map(prose), fresh.world, ...lines.slice(e + 1).map(prose)].join('\n');
 }

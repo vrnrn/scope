@@ -25,6 +25,8 @@ export type GNode = {
   path?: string;
   /** Symbols: 1-based line of the declaration in `path`. */
   line?: number;
+  /** Files: how many other files import this one, when that makes it one of the most used. */
+  usedBy?: number;
 };
 
 export type GEdge = { from: GNode; to: GNode; arrow: '->' | '~>' };
@@ -149,7 +151,11 @@ function addSymbols(file: GNode, o: FileOutline, cap: number) {
     for (const m of s.children) entries.push({ s: m, owner: s, rank: m.exported ? 1 : 3 });
   }
   const keep = new Set<Sym>();
-  for (const e of [...entries].sort((a, b) => a.rank - b.rank || a.s.line - b.s.line).slice(0, cap)) {
+  // of equally public symbols, the ones the rest of the file leans on say the most about it
+  const callers = new Map<string, number>();
+  for (const e of entries) for (const c of e.s.calls) callers.set(c, (callers.get(c) ?? 0) + 1);
+  const called = (e: Entry) => callers.get(e.owner ? `#${e.s.name}` : e.s.name) ?? 0;
+  for (const e of [...entries].sort((a, b) => a.rank - b.rank || called(b) - called(a) || a.s.line - b.s.line).slice(0, cap)) {
     keep.add(e.s);
     if (e.owner) keep.add(e.owner);
   }
@@ -241,6 +247,18 @@ export function selectEdges(edges: GEdge[], root: GNode, max: number): GEdge[] {
     .slice(0, max)
     .sort((a, b) => a.order - b.order)
     .map(({ from, to, arrow }) => ({ from, to, arrow }));
+}
+
+/** The files most other files import, most used first. A handful of names tells a newcomer where to look. */
+export function hubs(deps: GEdge[], files: number): GNode[] {
+  const users = new Map<GNode, Set<GNode>>();
+  for (const { from, to } of deps) if (to.kind === 'file') (users.get(to) ?? users.set(to, new Set()).get(to)!).add(from);
+  const most = Math.min(8, Math.max(1, Math.round(files / 8)));
+  const top = [...users].filter(([, u]) => u.size >= 4).sort((a, b) => b[1].size - a[1].size || a[0].path!.localeCompare(b[0].path!));
+  return top.slice(0, most).map(([n, u]) => {
+    n.usedBy = u.size;
+    return n;
+  });
 }
 
 /** Calls between functions of the same file (and between methods of the same class). */
