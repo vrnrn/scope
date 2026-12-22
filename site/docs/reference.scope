@@ -135,13 +135,13 @@ Table: Built-in kinds.
 | Key | Does |
 |:---|:---|
 | click | fly to a box and inspect it |
-| scroll, pinch, <kbd>+</kbd> <kbd>−</kbd> | zoom |
+| scroll, pinch, `+` `−` | zoom |
 | drag, arrows | pan |
-| <kbd>Esc</kbd> | step back out |
-| <kbd>0</kbd> | home |
-| <kbd>/</kbd> | find a node |
-| <kbd>t</kbd>, <kbd>←</kbd> <kbd>→</kbd> | tour |
-| <kbd>l</kbd> | legend |
-| <kbd>?</kbd> | shortcuts |
+| `Esc` | step back out |
+| `0` | home |
+| `/` | find a node |
+| `t`, `←` `→` | tour |
+| `l` | legend |
+| `?` | shortcuts |
 
 Table: Keys in a diagram.

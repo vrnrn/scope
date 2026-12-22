@@ -53,7 +53,7 @@ repo => cli "scope gen"
 
 **Try it:** click a box to fly into it and see its connections. Scroll or pinch to
 zoom (click the diagram first, so the page keeps scrolling otherwise). Press
-<kbd>/</kbd> to find a node, <kbd>Esc</kbd> to step back out, <kbd>0</kbd> to go home.
+`/` to find a node, `Esc` to step back out, `0` to go home.
 
 ## Where to go next
 

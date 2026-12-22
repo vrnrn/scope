@@ -52,17 +52,17 @@ tour request "Follow one request"
 | Do | To |
 |:---|:---|
 | click a box | fly to it and open its inspector |
-| scroll, pinch, <kbd>+</kbd> <kbd>−</kbd> | zoom toward the pointer |
+| scroll, pinch, `+` `−` | zoom toward the pointer |
 | drag, arrow keys | pan, with inertia |
-| <kbd>Esc</kbd> | step back out one level (and close a tour or menu first) |
-| <kbd>0</kbd> or <kbd>Home</kbd>, the ⤢ button | fly home |
-| <kbd>Enter</kbd> on a hovered box | fly to it |
+| `Esc` | step back out one level (and close a tour or menu first) |
+| `0` or `Home`, the ⤢ button | fly home |
+| `Enter` on a hovered box | fly to it |
 | click a crumb at the top left | fly back to that ancestor |
 
 Table: Navigation.
 
 On a page, the wheel zooms only once the diagram has focus (click it first) or
-when you hold <kbd>Ctrl</kbd> or <kbd>⌘</kbd>, so the page still scrolls past it.
+when you hold `Ctrl` or `⌘`, so the page still scrolls past it.
 Trackpad pinches always zoom. Flights follow the optimal zoom-and-pan path: they
 pull back just far enough to see both ends, then dive.
 
@@ -76,23 +76,23 @@ answer to "what talks to this?". Try it on [[relay/edge.gateway|the gateway]].
 
 ## Finding a node
 
-Press <kbd>/</kbd> (or <kbd>⌘F</kbd> / <kbd>Ctrl+F</kbd> inside a diagram) to
+Press `/` (or `⌘F` / `Ctrl+F` inside a diagram) to
 search a world by label, path and note. Arrow keys pick a result and
-<kbd>Enter</kbd> flies there. In a built site, the search box in the sidebar
+`Enter` flies there. In a built site, the search box in the sidebar
 searches every page and every node of every world.
 
 ## Tours
 
-Press <kbd>t</kbd> or ▶ to play the world's tour, then <kbd>←</kbd> <kbd>→</kbd>
+Press `t` or ▶ to play the world's tour, then `←` `→`
 to step. Each step flies the camera and shows its caption at the bottom. Edge
 steps light up one connection with particles moving along it while the rest of the
-world recedes. <kbd>Esc</kbd> ends the tour. How to write one:
+world recedes. `Esc` ends the tour. How to write one:
 [Tours](worlds.scope#tours).
 
 ## Legend and shortcuts
 
-<kbd>l</kbd>, or **Legend** in the ⋯ menu, shows a legend built from what the world
-actually uses: its kinds, edge styles and statuses, nothing else. <kbd>?</kbd> lists
+`l`, or **Legend** in the ⋯ menu, shows a legend built from what the world
+actually uses: its kinds, edge styles and statuses, nothing else. `?` lists
 the keyboard shortcuts.
 
 ## Links, export and full screen

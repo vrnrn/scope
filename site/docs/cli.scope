@@ -96,7 +96,7 @@ Navigation
   title, else the file name. On narrow screens the sidebar is a drawer.
 
 Search
-: The box at the top of the sidebar (<kbd>/</kbd> or <kbd>⌘K</kbd>) searches page
+: The box at the top of the sidebar (`/` or `⌘K`) searches page
   titles, headings, diagram titles and every node's label, path and note across
   the site. Results open `page.html#heading` or `page.html#world/node.path`, which
   flies the diagram to the node. The index loads on first use and works from

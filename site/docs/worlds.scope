@@ -220,7 +220,7 @@ that kind, `style` for each of its tags in order, then its own `{attributes}`.
 ## Tours
 
 A tour is a guided walk through a world. Each step names a node and says something
-about it; readers step through with <kbd>←</kbd> <kbd>→</kbd>, or the tour button.
+about it; readers step through with `←` `→`, or the tour button.
 
 ```scope
 tour checkout "Follow one checkout"

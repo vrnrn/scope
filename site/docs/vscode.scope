@@ -21,7 +21,7 @@ For editors that don't use the Marketplace, download the `.vsix` file from the
 [latest release](https://github.com/vrnrn/scope/releases/latest) and run
 **Extensions: Install from VSIX…** in the command palette.
 
-Then open any `.scope` file and press <kbd>⌘K V</kbd> (<kbd>Ctrl+K V</kbd>) for the preview.
+Then open any `.scope` file and press `⌘K V` (`Ctrl+K V`) for the preview.
 
 ::: Editor and preview {id: loop, dir: right}
 ui editor "Editor"
@@ -38,8 +38,8 @@ preview -> editor "Open source"
 
 | Command | Keys |
 |:---|:---|
-| Scope: Open Preview to the Side | <kbd>⌘K V</kbd> / <kbd>Ctrl+K V</kbd> |
-| Scope: Open Preview | <kbd>⇧⌘V</kbd> / <kbd>Ctrl+Shift+V</kbd> |
+| Scope: Open Preview to the Side | `⌘K V` / `Ctrl+K V` |
+| Scope: Open Preview | `⇧⌘V` / `Ctrl+Shift+V` |
 | Scope: Export to Standalone HTML | |
 
 Table: Commands, also in the editor title bar and the Explorer's context menu.
@@ -111,5 +111,5 @@ npm run build -w packages/vscode     # bundles dist/
 npm run test -w packages/vscode      # unit and grammar tests
 ```
 
-Open `packages/vscode` in VS Code and press <kbd>F5</kbd> (**Run Scope Extension**)
+Open `packages/vscode` in VS Code and press `F5` (**Run Scope Extension**)
 for an Extension Development Host with the repository's `examples/` folder open.

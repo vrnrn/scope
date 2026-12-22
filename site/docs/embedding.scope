@@ -66,7 +66,7 @@ an element and returns a `ScopeDocumentView`.
 | Option | Default | |
 |:---|:---|:---|
 | `theme` | `'auto'` | `'light'`, `'dark'`, or follow `data-theme` and the system |
-| `wheel` | `'gentle'` | `'capture'`: the wheel always zooms; `'gentle'`: only with focus or <kbd>Ctrl</kbd>/<kbd>⌘</kbd> |
+| `wheel` | `'gentle'` | `'capture'`: the wheel always zooms; `'gentle'`: only with focus or `Ctrl`/`⌘` |
 | `controls` | `true` | show the zoom, fit, search, tour and menu buttons |
 | `deepLinks` | `true` | follow `#heading` and `#world/path` on load and on `hashchange` |
 | `toc` | `true` | `false` never shows the contents sidebar |
