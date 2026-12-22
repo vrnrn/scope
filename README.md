@@ -117,7 +117,7 @@ npx @vrnrn/scope build docs -o site       # a static site, or one offline HTML f
 
 You need Node 22 or newer. `gen` reads TypeScript, JavaScript, Python, Go and Rust.
 
-**In your own page.** The viewer is one script, about 60 KB gzipped, with no dependencies:
+**In your own page.** The viewer is one script, about 70 KB gzipped, with no dependencies:
 
 ```html
 <script src="scope.iife.js"></script>
